@@ -7,6 +7,7 @@ with any database driver.
 ## What it checks
 
 - row count on both sides
+- duplicate keys on either side (a silent source of wrong totals)
 - total of a numeric column (for example balances)
 - rows missing in the target, unexpected rows in the target
 - rows whose content differs (compared with a SHA-256 hash per row)
