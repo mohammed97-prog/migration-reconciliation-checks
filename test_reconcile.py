@@ -1,6 +1,6 @@
 import unittest
 
-from reconcile import compare, is_clean
+from reconcile import compare, duplicate_keys, is_clean
 
 
 class CompareTests(unittest.TestCase):
@@ -21,6 +21,25 @@ class CompareTests(unittest.TestCase):
         report = compare(src, tgt, amount_index=2)
         self.assertEqual(report["changed"], [1])
         self.assertFalse(is_clean(report))
+
+    def test_duplicate_keys_are_reported(self):
+        src = [(1, "a", 10.0), (1, "a", 10.0), (2, "b", 20.0)]
+        tgt = [(1, "a", 10.0), (2, "b", 20.0)]
+        report = compare(src, tgt, amount_index=2)
+        self.assertEqual(report["duplicate_keys_in_source"], [1])
+        self.assertEqual(report["duplicate_keys_in_target"], [])
+        self.assertFalse(is_clean(report))
+
+    def test_duplicate_keys_in_target_fail_the_check(self):
+        src = [(1, "a", 10.0)]
+        tgt = [(1, "a", 10.0), (1, "a", 10.0)]
+        report = compare(src, tgt)
+        self.assertEqual(report["duplicate_keys_in_target"], [1])
+        self.assertFalse(is_clean(report))
+
+    def test_duplicate_keys_helper(self):
+        self.assertEqual(duplicate_keys([]), [])
+        self.assertEqual(duplicate_keys([(1,), (2,), (1,), (1,)]), [1])
 
 
 if __name__ == "__main__":
