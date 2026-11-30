@@ -1,7 +1,8 @@
 """Compare a source and a target table after a data migration.
 
-Checks row counts, a sum over a numeric column and a per-row hash, and lists
-keys that are missing on either side or have different content.
+Checks row counts, duplicate keys, a sum over a numeric column and a per-row
+hash, and lists keys that are missing on either side or have different
+content.
 """
 import argparse
 import hashlib
@@ -20,13 +21,25 @@ def row_hash(values):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def duplicate_keys(rows):
+    seen = set()
+    dupes = set()
+    for r in rows:
+        if r[0] in seen:
+            dupes.add(r[0])
+        seen.add(r[0])
+    return sorted(dupes)
+
+
 def compare(source_rows, target_rows, amount_index=None):
     src = {r[0]: row_hash(r[1:]) for r in source_rows}
     tgt = {r[0]: row_hash(r[1:]) for r in target_rows}
 
     report = {
-        "source_count": len(src),
-        "target_count": len(tgt),
+        "source_count": len(source_rows),
+        "target_count": len(target_rows),
+        "duplicate_keys_in_source": duplicate_keys(source_rows),
+        "duplicate_keys_in_target": duplicate_keys(target_rows),
         "missing_in_target": sorted(set(src) - set(tgt)),
         "unexpected_in_target": sorted(set(tgt) - set(src)),
         "changed": sorted(k for k in src.keys() & tgt.keys() if src[k] != tgt[k]),
@@ -41,6 +54,8 @@ def is_clean(report):
     totals_match = report.get("source_total") == report.get("target_total")
     return (
         report["source_count"] == report["target_count"]
+        and not report["duplicate_keys_in_source"]
+        and not report["duplicate_keys_in_target"]
         and not report["missing_in_target"]
         and not report["unexpected_in_target"]
         and not report["changed"]
