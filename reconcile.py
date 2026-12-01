@@ -1,11 +1,10 @@
 """Compare a source and a target table after a data migration.
 
-Checks row counts, duplicate keys, a sum over a numeric column and a per-row
-hash, and lists keys that are missing on either side or have different
-content.
+Checks row counts, duplicate keys, a sum over a numeric column and the
+content of each row, and lists keys that are missing on either side, rows
+that changed and rows that only differ by rounding.
 """
 import argparse
-import hashlib
 import sqlite3
 import sys
 
@@ -16,9 +15,30 @@ def fetch_rows(conn, table, key, columns):
     return cur.fetchall()
 
 
-def row_hash(values):
-    text = "|".join("" if v is None else str(v) for v in values)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def compare_rows(a, b, tolerance):
+    """Compare two rows value by value.
+
+    Returns "same", "rounded" when the only differences are numeric and
+    within tolerance, or "changed".
+    """
+    if len(a) != len(b):
+        return "changed"
+    rounded = False
+    for x, y in zip(a, b):
+        if is_number(x) and is_number(y):
+            if x == y:
+                continue
+            if tolerance and abs(x - y) <= tolerance:
+                rounded = True
+                continue
+            return "changed"
+        elif str(x) != str(y):
+            return "changed"
+    return "rounded" if rounded else "same"
 
 
 def duplicate_keys(rows):
@@ -31,9 +51,18 @@ def duplicate_keys(rows):
     return sorted(dupes)
 
 
-def compare(source_rows, target_rows, amount_index=None):
-    src = {r[0]: row_hash(r[1:]) for r in source_rows}
-    tgt = {r[0]: row_hash(r[1:]) for r in target_rows}
+def compare(source_rows, target_rows, amount_index=None, tolerance=0.0):
+    src = {r[0]: r[1:] for r in source_rows}
+    tgt = {r[0]: r[1:] for r in target_rows}
+
+    changed = []
+    rounded = []
+    for key in sorted(src.keys() & tgt.keys()):
+        state = compare_rows(src[key], tgt[key], tolerance)
+        if state == "changed":
+            changed.append(key)
+        elif state == "rounded":
+            rounded.append(key)
 
     report = {
         "source_count": len(source_rows),
@@ -42,7 +71,9 @@ def compare(source_rows, target_rows, amount_index=None):
         "duplicate_keys_in_target": duplicate_keys(target_rows),
         "missing_in_target": sorted(set(src) - set(tgt)),
         "unexpected_in_target": sorted(set(tgt) - set(src)),
-        "changed": sorted(k for k in src.keys() & tgt.keys() if src[k] != tgt[k]),
+        "changed": changed,
+        "rounded": rounded,
+        "tolerance": tolerance,
     }
     if amount_index is not None:
         report["source_total"] = round(sum(r[amount_index] for r in source_rows), 2)
@@ -50,8 +81,15 @@ def compare(source_rows, target_rows, amount_index=None):
     return report
 
 
+def totals_match(report):
+    """Totals may drift by the tolerance for each row compared."""
+    if "source_total" not in report:
+        return True
+    allowed = report.get("tolerance", 0.0) * max(report["source_count"], 1)
+    return abs(report["source_total"] - report["target_total"]) <= allowed
+
+
 def is_clean(report):
-    totals_match = report.get("source_total") == report.get("target_total")
     return (
         report["source_count"] == report["target_count"]
         and not report["duplicate_keys_in_source"]
@@ -59,7 +97,7 @@ def is_clean(report):
         and not report["missing_in_target"]
         and not report["unexpected_in_target"]
         and not report["changed"]
-        and totals_match
+        and totals_match(report)
     )
 
 
@@ -71,6 +109,8 @@ def main():
     p.add_argument("--key", required=True)
     p.add_argument("--columns", required=True, help="comma separated columns to compare")
     p.add_argument("--amount-column", help="numeric column to total on both sides")
+    p.add_argument("--tolerance", type=float, default=0.0,
+                   help="treat numeric differences up to this size as rounding")
     args = p.parse_args()
 
     columns = [c.strip() for c in args.columns.split(",")]
@@ -83,6 +123,7 @@ def main():
             fetch_rows(s, args.table, args.key, columns),
             fetch_rows(t, args.table, args.key, columns),
             amount_index,
+            args.tolerance,
         )
 
     for name, value in report.items():
