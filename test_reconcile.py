@@ -42,5 +42,36 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(duplicate_keys([(1,), (2,), (1,), (1,)]), [1])
 
 
+
+    def test_rounding_within_tolerance_is_not_a_change(self):
+        src = [(1, "a", 10.005)]
+        tgt = [(1, "a", 10.0)]
+        strict = compare(src, tgt, amount_index=2)
+        self.assertEqual(strict["changed"], [1])
+        self.assertFalse(is_clean(strict))
+
+        lenient = compare(src, tgt, amount_index=2, tolerance=0.01)
+        self.assertEqual(lenient["changed"], [])
+        self.assertEqual(lenient["rounded"], [1])
+        self.assertTrue(is_clean(lenient))
+
+    def test_tolerance_does_not_hide_a_real_difference(self):
+        report = compare([(1, "a", 100.0)], [(1, "a", 100.5)],
+                         amount_index=2, tolerance=0.01)
+        self.assertEqual(report["changed"], [1])
+        self.assertFalse(is_clean(report))
+
+    def test_totals_use_tolerance(self):
+        src = [(1, "a", 10.0), (2, "b", 10.0)]
+        tgt = [(1, "a", 10.004), (2, "b", 10.004)]
+        report = compare(src, tgt, amount_index=2, tolerance=0.01)
+        self.assertEqual(report["rounded"], [1, 2])
+        self.assertTrue(is_clean(report))
+
+    def test_text_differences_ignore_tolerance(self):
+        report = compare([(1, "Amal")], [(1, "Amal ")], tolerance=1.0)
+        self.assertEqual(report["changed"], [1])
+        self.assertFalse(is_clean(report))
+
 if __name__ == "__main__":
     unittest.main()
