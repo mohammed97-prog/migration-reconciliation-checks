@@ -26,5 +26,8 @@ Add `--tolerance 0.01` to a run where the target stores amounts at a
 different scale, so values that differ by a cent are reported as `rounded`
 instead of `changed`.
 
+Add `--exceptions-csv problems.csv` to write one line per problem key, which
+can be handed to whoever fixes the data.
+
 The exit code is 0 when everything matches and 1 otherwise, so it can be used
 in a cutover checklist or a CI job.
