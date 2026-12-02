@@ -1,6 +1,6 @@
 import unittest
 
-from reconcile import compare, duplicate_keys, is_clean
+from reconcile import compare, duplicate_keys, exceptions_csv, is_clean
 
 
 class CompareTests(unittest.TestCase):
@@ -72,6 +72,19 @@ class CompareTests(unittest.TestCase):
         report = compare([(1, "Amal")], [(1, "Amal ")], tolerance=1.0)
         self.assertEqual(report["changed"], [1])
         self.assertFalse(is_clean(report))
+
+
+    def test_exceptions_csv_lists_each_problem_key(self):
+        src = [(1, "a", 10.0), (2, "b", 20.0), (3, "c", 5.0)]
+        tgt = [(1, "a", 11.0), (3, "c", 5.0), (9, "x", 1.0)]
+        text = exceptions_csv(compare(src, tgt))
+        self.assertEqual(text.splitlines(),
+                         ["key,issue", "2,missing in target",
+                          "9,unexpected in target", "1,changed"])
+
+    def test_exceptions_csv_is_header_only_when_clean(self):
+        rows = [(1, "a", 10.0)]
+        self.assertEqual(exceptions_csv(compare(rows, list(rows))), "key,issue\n")
 
 if __name__ == "__main__":
     unittest.main()
