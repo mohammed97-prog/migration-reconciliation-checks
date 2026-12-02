@@ -101,6 +101,23 @@ def is_clean(report):
     )
 
 
+def exceptions_csv(report):
+    """One line per key with a problem: key,issue."""
+    issues = [
+        ("duplicate_keys_in_source", "duplicate in source"),
+        ("duplicate_keys_in_target", "duplicate in target"),
+        ("missing_in_target", "missing in target"),
+        ("unexpected_in_target", "unexpected in target"),
+        ("changed", "changed"),
+        ("rounded", "rounded"),
+    ]
+    lines = ["key,issue"]
+    for field, label in issues:
+        for key in report[field]:
+            lines.append(f"{key},{label}")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--source-db", required=True)
@@ -111,6 +128,8 @@ def main():
     p.add_argument("--amount-column", help="numeric column to total on both sides")
     p.add_argument("--tolerance", type=float, default=0.0,
                    help="treat numeric differences up to this size as rounding")
+    p.add_argument("--exceptions-csv",
+                   help="write the keys with problems to this CSV file")
     args = p.parse_args()
 
     columns = [c.strip() for c in args.columns.split(",")]
@@ -125,6 +144,10 @@ def main():
             amount_index,
             args.tolerance,
         )
+
+    if args.exceptions_csv:
+        with open(args.exceptions_csv, "w", encoding="utf-8") as f:
+            f.write(exceptions_csv(report))
 
     for name, value in report.items():
         print(f"{name}: {value}")
