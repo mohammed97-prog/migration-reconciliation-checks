@@ -1,6 +1,6 @@
 import unittest
 
-from reconcile import compare, duplicate_keys, exceptions_csv, is_clean
+from reconcile import compare, duplicate_keys, exceptions_csv, is_clean, problem_count
 
 
 class CompareTests(unittest.TestCase):
@@ -85,6 +85,13 @@ class CompareTests(unittest.TestCase):
     def test_exceptions_csv_is_header_only_when_clean(self):
         rows = [(1, "a", 10.0)]
         self.assertEqual(exceptions_csv(compare(rows, list(rows))), "key,issue\n")
+
+    def test_problem_count_counts_a_key_once(self):
+        src = [(1, "a", 10.0), (1, "a", 10.0), (2, "b", 5.0)]
+        tgt = [(1, "a", 11.0), (3, "c", 1.0)]
+        report = compare(src, tgt)
+        self.assertEqual(problem_count(report), 3)
+        self.assertEqual(problem_count(compare([(1, "a")], [(1, "a")])), 0)
 
 if __name__ == "__main__":
     unittest.main()
