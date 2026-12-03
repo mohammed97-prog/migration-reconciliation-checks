@@ -101,6 +101,15 @@ def is_clean(report):
     )
 
 
+def problem_count(report):
+    """Number of keys with a problem (a key with two problems counts once)."""
+    keys = set()
+    for field in ("duplicate_keys_in_source", "duplicate_keys_in_target",
+                  "missing_in_target", "unexpected_in_target", "changed"):
+        keys.update(report[field])
+    return len(keys)
+
+
 def exceptions_csv(report):
     """One line per key with a problem: key,issue."""
     issues = [
@@ -151,6 +160,7 @@ def main():
 
     for name, value in report.items():
         print(f"{name}: {value}")
+    print("problem_keys:", problem_count(report))
     ok = is_clean(report)
     print("RESULT:", "OK" if ok else "MISMATCH")
     return 0 if ok else 1
