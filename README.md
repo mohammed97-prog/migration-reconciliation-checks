@@ -26,6 +26,7 @@ Add `--tolerance 0.01` to a run where the target stores amounts at a
 different scale, so values that differ by a cent are reported as `rounded`
 instead of `changed`.
 
+The run prints `problem_keys`, the number of keys with at least one problem.
 Add `--exceptions-csv problems.csv` to write one line per problem key, which
 can be handed to whoever fixes the data.
 
