@@ -95,3 +95,38 @@ class CompareTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class RequiredColumnTests(unittest.TestCase):
+    def test_empty_value_in_source_is_reported(self):
+        src = [(1, "", 10.0), (2, "b", 20.0)]
+        tgt = [(1, "a", 10.0), (2, "b", 20.0)]
+        report = compare(src, tgt, required_indexes=[1])
+        self.assertEqual(report["empty_in_source"], [1])
+        self.assertEqual(report["empty_in_target"], [])
+        self.assertFalse(is_clean(report))
+
+    def test_empty_value_in_target_is_reported(self):
+        src = [(1, "a", 10.0)]
+        tgt = [(1, None, 10.0)]
+        report = compare(src, tgt, required_indexes=[1])
+        self.assertEqual(report["empty_in_target"], [1])
+        self.assertFalse(is_clean(report))
+
+    def test_filled_columns_are_clean(self):
+        rows = [(1, "a", 10.0), (2, "b", 20.0)]
+        report = compare(rows, list(rows), amount_index=2, required_indexes=[1, 2])
+        self.assertEqual(report["empty_in_source"], [])
+        self.assertTrue(is_clean(report))
+
+    def test_empty_value_counts_once_in_problem_count(self):
+        src = [(1, "", 10.0)]
+        tgt = [(1, None, 11.0)]
+        report = compare(src, tgt, required_indexes=[1])
+        self.assertEqual(problem_count(report), 1)
+
+    def test_empty_values_appear_in_the_exceptions_csv(self):
+        src = [(1, "", 10.0)]
+        tgt = [(1, "a", 10.0)]
+        report = compare(src, tgt, required_indexes=[1])
+        csv = exceptions_csv(report)
+        self.assertIn("1,empty in source", csv)
