@@ -12,6 +12,8 @@ with any database driver.
 - rows missing in the target, unexpected rows in the target
 - rows whose content differs, compared column by column
 - rows that differ only by rounding, when `--tolerance` is set
+- columns that must not be empty, when `--required-cols` is set, so a null
+  account number or holder name does not slip through
 
 ## Try it
 
@@ -21,6 +23,10 @@ python reconcile.py --source-db source.db --target-db target.db \
     --table accounts --key id --columns holder,balance --amount-column balance
 python -m unittest
 ```
+
+Add `--required-cols holder` to a run where a column must not be null or blank
+on either side. The keys with an empty value are listed as `empty_in_source`
+and `empty_in_target`, and they fail the run like any other problem.
 
 Add `--tolerance 0.01` to a run where the target stores amounts at a
 different scale, so values that differ by a cent are reported as `rounded`
