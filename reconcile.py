@@ -1,8 +1,8 @@
 """Compare a source and a target table after a data migration.
 
-Checks row counts, duplicate keys, a sum over a numeric column and the
-content of each row, and lists keys that are missing on either side, rows
-that changed and rows that only differ by rounding.
+Checks row counts, duplicate keys, a sum over a numeric column, columns that
+must not be empty and the content of each row, and lists keys that are missing
+on either side, rows that changed and rows that only differ by rounding.
 """
 import argparse
 import sqlite3
@@ -17,6 +17,10 @@ def fetch_rows(conn, table, key, columns):
 
 def is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def is_empty(value):
+    return value is None or (isinstance(value, str) and value.strip() == "")
 
 
 def compare_rows(a, b, tolerance):
@@ -51,7 +55,20 @@ def duplicate_keys(rows):
     return sorted(dupes)
 
 
-def compare(source_rows, target_rows, amount_index=None, tolerance=0.0):
+def empty_value_keys(rows, required_indexes):
+    """Keys whose row has a null or blank value in a required column."""
+    keys = []
+    for r in rows:
+        for i in required_indexes:
+            if is_empty(r[i]):
+                keys.append(r[0])
+                break
+    return sorted(keys)
+
+
+def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
+            required_indexes=None):
+    required_indexes = required_indexes or []
     src = {r[0]: r[1:] for r in source_rows}
     tgt = {r[0]: r[1:] for r in target_rows}
 
@@ -73,6 +90,8 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0):
         "unexpected_in_target": sorted(set(tgt) - set(src)),
         "changed": changed,
         "rounded": rounded,
+        "empty_in_source": empty_value_keys(source_rows, required_indexes),
+        "empty_in_target": empty_value_keys(target_rows, required_indexes),
         "tolerance": tolerance,
     }
     if amount_index is not None:
@@ -97,6 +116,8 @@ def is_clean(report):
         and not report["missing_in_target"]
         and not report["unexpected_in_target"]
         and not report["changed"]
+        and not report["empty_in_source"]
+        and not report["empty_in_target"]
         and totals_match(report)
     )
 
@@ -105,7 +126,8 @@ def problem_count(report):
     """Number of keys with a problem (a key with two problems counts once)."""
     keys = set()
     for field in ("duplicate_keys_in_source", "duplicate_keys_in_target",
-                  "missing_in_target", "unexpected_in_target", "changed"):
+                  "missing_in_target", "unexpected_in_target", "changed",
+                  "empty_in_source", "empty_in_target"):
         keys.update(report[field])
     return len(keys)
 
@@ -119,6 +141,8 @@ def exceptions_csv(report):
         ("unexpected_in_target", "unexpected in target"),
         ("changed", "changed"),
         ("rounded", "rounded"),
+        ("empty_in_source", "empty in source"),
+        ("empty_in_target", "empty in target"),
     ]
     lines = ["key,issue"]
     for field, label in issues:
@@ -137,6 +161,8 @@ def main():
     p.add_argument("--amount-column", help="numeric column to total on both sides")
     p.add_argument("--tolerance", type=float, default=0.0,
                    help="treat numeric differences up to this size as rounding")
+    p.add_argument("--required-cols",
+                   help="comma separated columns that must not be empty on either side")
     p.add_argument("--exceptions-csv",
                    help="write the keys with problems to this CSV file")
     args = p.parse_args()
@@ -146,12 +172,20 @@ def main():
     if args.amount_column:
         amount_index = 1 + columns.index(args.amount_column)
 
+    required_indexes = []
+    if args.required_cols:
+        for name in [c.strip() for c in args.required_cols.split(",")]:
+            if name not in columns:
+                p.error(f"{name} is not one of the compared columns")
+            required_indexes.append(1 + columns.index(name))
+
     with sqlite3.connect(args.source_db) as s, sqlite3.connect(args.target_db) as t:
         report = compare(
             fetch_rows(s, args.table, args.key, columns),
             fetch_rows(t, args.table, args.key, columns),
             amount_index,
             args.tolerance,
+            required_indexes,
         )
 
     if args.exceptions_csv:
