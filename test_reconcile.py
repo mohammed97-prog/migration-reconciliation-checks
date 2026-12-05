@@ -37,6 +37,26 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(report["duplicate_keys_in_target"], [1])
         self.assertFalse(is_clean(report))
 
+    def test_ignored_column_is_not_compared(self):
+        src = [(1, "a", 10.0, "2026-11-01 10:00:00")]
+        tgt = [(1, "a", 10.0, "2026-11-02 09:30:00")]
+        report = compare(src, tgt, ignore_indexes=(3,))
+        self.assertEqual(report["changed"], [])
+        self.assertTrue(is_clean(report))
+
+    def test_other_columns_are_still_compared_when_one_is_ignored(self):
+        src = [(1, "a", 10.0, "2026-11-01")]
+        tgt = [(1, "b", 10.0, "2026-11-02")]
+        report = compare(src, tgt, ignore_indexes=(3,))
+        self.assertEqual(report["changed"], [1])
+        self.assertFalse(is_clean(report))
+
+    def test_ignoring_every_value_column_leaves_only_the_key(self):
+        src = [(1, "a", 10.0)]
+        tgt = [(1, "z", 99.0)]
+        report = compare(src, tgt, ignore_indexes=(1, 2))
+        self.assertTrue(is_clean(report))
+
     def test_duplicate_keys_helper(self):
         self.assertEqual(duplicate_keys([]), [])
         self.assertEqual(duplicate_keys([(1,), (2,), (1,), (1,)]), [1])
