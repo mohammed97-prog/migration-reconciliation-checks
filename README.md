@@ -14,6 +14,8 @@ with any database driver.
 - rows that differ only by rounding, when `--tolerance` is set
 - columns that must not be empty, when `--required-cols` is set, so a null
   account number or holder name does not slip through
+- columns left out of the row comparison, when `--ignore-cols` is set, for
+  values the migration sets itself such as an update timestamp
 
 ## Try it
 
@@ -31,6 +33,10 @@ and `empty_in_target`, and they fail the run like any other problem.
 Add `--tolerance 0.01` to a run where the target stores amounts at a
 different scale, so values that differ by a cent are reported as `rounded`
 instead of `changed`.
+
+Add `--ignore-cols updated_at` to leave a column out of the row comparison.
+The column is still selected and listed under `ignored_columns`, but a
+difference in it is not a mismatch.
 
 The run prints `problem_keys`, the number of keys with at least one problem.
 Add `--exceptions-csv problems.csv` to write one line per problem key, which
