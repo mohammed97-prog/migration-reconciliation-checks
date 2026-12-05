@@ -3,6 +3,7 @@
 Checks row counts, duplicate keys, a sum over a numeric column, columns that
 must not be empty and the content of each row, and lists keys that are missing
 on either side, rows that changed and rows that only differ by rounding.
+Columns that change on their own can be left out of the row comparison.
 """
 import argparse
 import sqlite3
@@ -23,8 +24,12 @@ def is_empty(value):
     return value is None or (isinstance(value, str) and value.strip() == "")
 
 
-def compare_rows(a, b, tolerance):
+def compare_rows(a, b, tolerance, ignore_indexes=()):
     """Compare two rows value by value.
+
+    Positions listed in [ignore_indexes] are skipped, so a column that changes
+    on its own, such as an update timestamp, does not fail the run. The rows
+    passed here do not carry the key, so index 0 is the first compared column.
 
     Returns "same", "rounded" when the only differences are numeric and
     within tolerance, or "changed".
@@ -32,7 +37,9 @@ def compare_rows(a, b, tolerance):
     if len(a) != len(b):
         return "changed"
     rounded = False
-    for x, y in zip(a, b):
+    for i, (x, y) in enumerate(zip(a, b)):
+        if i in ignore_indexes:
+            continue
         if is_number(x) and is_number(y):
             if x == y:
                 continue
@@ -67,15 +74,18 @@ def empty_value_keys(rows, required_indexes):
 
 
 def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
-            required_indexes=None):
+            required_indexes=None, ignore_indexes=None):
     required_indexes = required_indexes or []
+    # Positions in the full row, key at 0, the same as required_indexes
+    ignore_indexes = ignore_indexes or ()
     src = {r[0]: r[1:] for r in source_rows}
     tgt = {r[0]: r[1:] for r in target_rows}
 
     changed = []
     rounded = []
+    skipped = [i - 1 for i in ignore_indexes]
     for key in sorted(src.keys() & tgt.keys()):
-        state = compare_rows(src[key], tgt[key], tolerance)
+        state = compare_rows(src[key], tgt[key], tolerance, skipped)
         if state == "changed":
             changed.append(key)
         elif state == "rounded":
@@ -163,6 +173,9 @@ def main():
                    help="treat numeric differences up to this size as rounding")
     p.add_argument("--required-cols",
                    help="comma separated columns that must not be empty on either side")
+    p.add_argument("--ignore-cols",
+                   help="comma separated columns to leave out of the row comparison, "
+                        "for values that change on their own like an update timestamp")
     p.add_argument("--exceptions-csv",
                    help="write the keys with problems to this CSV file")
     args = p.parse_args()
@@ -172,12 +185,23 @@ def main():
     if args.amount_column:
         amount_index = 1 + columns.index(args.amount_column)
 
-    required_indexes = []
+    required_names = []
     if args.required_cols:
         for name in [c.strip() for c in args.required_cols.split(",")]:
             if name not in columns:
                 p.error(f"{name} is not one of the compared columns")
-            required_indexes.append(1 + columns.index(name))
+            required_names.append(name)
+    required_indexes = [1 + columns.index(name) for name in required_names]
+
+    ignored_names = []
+    if args.ignore_cols:
+        for name in [c.strip() for c in args.ignore_cols.split(",")]:
+            if name not in columns:
+                p.error(f"{name} is not one of the compared columns")
+            if name in required_names:
+                p.error(f"{name} cannot be both required and ignored")
+            ignored_names.append(name)
+    ignore_indexes = [1 + columns.index(name) for name in ignored_names]
 
     with sqlite3.connect(args.source_db) as s, sqlite3.connect(args.target_db) as t:
         report = compare(
@@ -186,7 +210,10 @@ def main():
             amount_index,
             args.tolerance,
             required_indexes,
+            ignore_indexes,
         )
+        if ignored_names:
+            report["ignored_columns"] = ignored_names
 
     if args.exceptions_csv:
         with open(args.exceptions_csv, "w", encoding="utf-8") as f:
