@@ -57,6 +57,19 @@ class CompareTests(unittest.TestCase):
         report = compare(src, tgt, ignore_indexes=(1, 2))
         self.assertTrue(is_clean(report))
 
+    def test_column_changes_count_the_rows_that_differ_per_column(self):
+        src = [(1, "a", 10.0), (2, "b", 20.0), (3, "c", 30.0)]
+        tgt = [(1, "a", 10.0), (2, "z", 20.0), (3, "c", 31.0)]
+        report = compare(src, tgt, column_names=["holder", "balance"])
+        self.assertEqual(report["column_changes"], {"holder": 1, "balance": 1})
+
+    def test_an_ignored_column_is_left_out_of_the_column_changes(self):
+        src = [(1, "a", "2026-11-01")]
+        tgt = [(1, "a", "2026-11-02")]
+        report = compare(src, tgt, ignore_indexes=(2,),
+                         column_names=["holder", "updated_at"])
+        self.assertEqual(report["column_changes"], {})
+
     def test_duplicate_keys_helper(self):
         self.assertEqual(duplicate_keys([]), [])
         self.assertEqual(duplicate_keys([(1,), (2,), (1,), (1,)]), [1])
