@@ -38,6 +38,9 @@ Add `--ignore-cols updated_at` to leave a column out of the row comparison.
 The column is still selected and listed under `ignored_columns`, but a
 difference in it is not a mismatch.
 
+Add `--column-report` to see which columns the differences sit in, as a count
+of rows per column, which usually points at the mapping that went wrong.
+
 The run prints `problem_keys`, the number of keys with at least one problem.
 Add `--exceptions-csv problems.csv` to write one line per problem key, which
 can be handed to whoever fixes the data.
