@@ -24,6 +24,16 @@ def is_empty(value):
     return value is None or (isinstance(value, str) and value.strip() == "")
 
 
+def values_match(x, y, tolerance):
+    """True when two values are the same, allowing numeric differences up to
+    [tolerance]."""
+    if is_number(x) and is_number(y):
+        if x == y:
+            return True
+        return bool(tolerance) and abs(x - y) <= tolerance
+    return str(x) == str(y)
+
+
 def compare_rows(a, b, tolerance, ignore_indexes=()):
     """Compare two rows value by value.
 
@@ -74,7 +84,7 @@ def empty_value_keys(rows, required_indexes):
 
 
 def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
-            required_indexes=None, ignore_indexes=None):
+            required_indexes=None, ignore_indexes=None, column_names=None):
     required_indexes = required_indexes or []
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
@@ -84,10 +94,16 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
     changed = []
     rounded = []
     skipped = [i - 1 for i in ignore_indexes]
+    column_changes = {}
     for key in sorted(src.keys() & tgt.keys()):
         state = compare_rows(src[key], tgt[key], tolerance, skipped)
         if state == "changed":
             changed.append(key)
+            for i, (x, y) in enumerate(zip(src[key], tgt[key])):
+                if i in skipped or values_match(x, y, tolerance):
+                    continue
+                name = column_names[i] if column_names else str(i)
+                column_changes[name] = column_changes.get(name, 0) + 1
         elif state == "rounded":
             rounded.append(key)
 
@@ -103,6 +119,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         "empty_in_source": empty_value_keys(source_rows, required_indexes),
         "empty_in_target": empty_value_keys(target_rows, required_indexes),
         "tolerance": tolerance,
+        "column_changes": column_changes,
     }
     if amount_index is not None:
         report["source_total"] = round(sum(r[amount_index] for r in source_rows), 2)
@@ -176,6 +193,8 @@ def main():
     p.add_argument("--ignore-cols",
                    help="comma separated columns to leave out of the row comparison, "
                         "for values that change on their own like an update timestamp")
+    p.add_argument("--column-report", action="store_true",
+                   help="print how many rows differ in each column")
     p.add_argument("--exceptions-csv",
                    help="write the keys with problems to this CSV file")
     args = p.parse_args()
@@ -211,6 +230,7 @@ def main():
             args.tolerance,
             required_indexes,
             ignore_indexes,
+            columns,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
@@ -219,7 +239,14 @@ def main():
         with open(args.exceptions_csv, "w", encoding="utf-8") as f:
             f.write(exceptions_csv(report))
 
+    if args.column_report:
+        print("column_changes:")
+        for name, count in sorted(report["column_changes"].items(),
+                                  key=lambda item: (-item[1], item[0])):
+            print(f"  {name}: {count}")
     for name, value in report.items():
+        if name == "column_changes":
+            continue
         print(f"{name}: {value}")
     print("problem_keys:", problem_count(report))
     ok = is_clean(report)
