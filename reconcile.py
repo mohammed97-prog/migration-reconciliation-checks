@@ -83,8 +83,27 @@ def empty_value_keys(rows, required_indexes):
     return sorted(keys)
 
 
+def out_of_range_keys(rows, date_index, start=None, end=None):
+    """Keys whose date column falls before [start] or after [end].
+
+    Dates are compared as text, so the column has to sort the same way it
+    reads, which ISO dates (YYYY-MM-DD) do. A row with an empty date is left
+    to the required columns check instead of being counted here.
+    """
+    keys = []
+    for row in rows:
+        value = row[date_index]
+        if is_empty(value):
+            continue
+        text = str(value)[:10]
+        if (start and text < start) or (end and text > end):
+            keys.append(row[0])
+    return keys
+
+
 def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
-            required_indexes=None, ignore_indexes=None, column_names=None):
+            required_indexes=None, ignore_indexes=None, column_names=None,
+            date_index=None, date_start=None, date_end=None):
     required_indexes = required_indexes or []
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
@@ -124,6 +143,11 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
     if amount_index is not None:
         report["source_total"] = round(sum(r[amount_index] for r in source_rows), 2)
         report["target_total"] = round(sum(r[amount_index] for r in target_rows), 2)
+    if date_index is not None:
+        report["out_of_range_in_source"] = out_of_range_keys(
+            source_rows, date_index, date_start, date_end)
+        report["out_of_range_in_target"] = out_of_range_keys(
+            target_rows, date_index, date_start, date_end)
     return report
 
 
@@ -145,6 +169,8 @@ def is_clean(report):
         and not report["changed"]
         and not report["empty_in_source"]
         and not report["empty_in_target"]
+        and not report.get("out_of_range_in_source")
+        and not report.get("out_of_range_in_target")
         and totals_match(report)
     )
 
@@ -154,8 +180,9 @@ def problem_count(report):
     keys = set()
     for field in ("duplicate_keys_in_source", "duplicate_keys_in_target",
                   "missing_in_target", "unexpected_in_target", "changed",
-                  "empty_in_source", "empty_in_target"):
-        keys.update(report[field])
+                  "empty_in_source", "empty_in_target",
+                  "out_of_range_in_source", "out_of_range_in_target"):
+        keys.update(report.get(field, []))
     return len(keys)
 
 
@@ -170,10 +197,12 @@ def exceptions_csv(report):
         ("rounded", "rounded"),
         ("empty_in_source", "empty in source"),
         ("empty_in_target", "empty in target"),
+        ("out_of_range_in_source", "date out of range in source"),
+        ("out_of_range_in_target", "date out of range in target"),
     ]
     lines = ["key,issue"]
     for field, label in issues:
-        for key in report[field]:
+        for key in report.get(field, []):
             lines.append(f"{key},{label}")
     return "\n".join(lines) + "\n"
 
@@ -193,6 +222,10 @@ def main():
     p.add_argument("--ignore-cols",
                    help="comma separated columns to leave out of the row comparison, "
                         "for values that change on their own like an update timestamp")
+    p.add_argument("--date-col",
+                   help="date column to check against a window, for example txn_date")
+    p.add_argument("--date-from", help="earliest date allowed in --date-col")
+    p.add_argument("--date-to", help="latest date allowed in --date-col")
     p.add_argument("--column-report", action="store_true",
                    help="print how many rows differ in each column")
     p.add_argument("--exceptions-csv",
@@ -222,6 +255,14 @@ def main():
             ignored_names.append(name)
     ignore_indexes = [1 + columns.index(name) for name in ignored_names]
 
+    date_index = None
+    if args.date_col:
+        if args.date_col not in columns:
+            p.error(f"{args.date_col} is not one of the compared columns")
+        if not args.date_from and not args.date_to:
+            p.error("--date-col needs --date-from or --date-to")
+        date_index = 1 + columns.index(args.date_col)
+
     with sqlite3.connect(args.source_db) as s, sqlite3.connect(args.target_db) as t:
         report = compare(
             fetch_rows(s, args.table, args.key, columns),
@@ -231,6 +272,9 @@ def main():
             required_indexes,
             ignore_indexes,
             columns,
+            date_index,
+            args.date_from,
+            args.date_to,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
