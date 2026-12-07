@@ -47,3 +47,20 @@ can be handed to whoever fixes the data.
 
 The exit code is 0 when everything matches and 1 otherwise, so it can be used
 in a cutover checklist or a CI job.
+
+## Date window
+
+A migration can also load the right rows with the wrong dates, which the row
+comparison only catches when the date is one of the compared columns and the
+target happens to differ. Pass the date column and the window the data should
+sit in and the keys outside it are listed on both sides:
+
+```
+python reconcile.py --source-db source.db --target-db target.db \
+    --table accounts --key id --columns holder,opened_date,balance \
+    --date-col opened_date --date-from 2026-11-01 --date-to 2026-11-30
+```
+
+Dates are compared as text, so the column has to sort the way it reads, which
+ISO dates do. An empty date is left to `--required-cols` rather than counted
+as out of range.
