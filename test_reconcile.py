@@ -163,3 +163,24 @@ class RequiredColumnTests(unittest.TestCase):
         report = compare(src, tgt, required_indexes=[1])
         csv = exceptions_csv(report)
         self.assertIn("1,empty in source", csv)
+
+    def test_dates_outside_the_window_are_listed(self):
+        src = [(1, "a", "2026-11-01"), (2, "b", "2026-11-15"), (3, "c", "2026-12-20")]
+        report = compare(src, list(src), date_index=2,
+                         date_start="2026-11-01", date_end="2026-11-30")
+        self.assertEqual(report["out_of_range_in_source"], [3])
+        self.assertEqual(report["out_of_range_in_target"], [3])
+        self.assertFalse(is_clean(report))
+        self.assertEqual(problem_count(report), 1)
+
+    def test_rows_inside_the_window_stay_clean(self):
+        rows = [(1, "a", "2026-11-01"), (2, "b", "2026-11-30")]
+        report = compare(rows, list(rows), date_index=2,
+                         date_start="2026-11-01", date_end="2026-11-30")
+        self.assertEqual(report["out_of_range_in_source"], [])
+        self.assertTrue(is_clean(report))
+
+    def test_empty_date_is_left_to_the_required_columns_check(self):
+        rows = [(1, "a", None), (2, "b", "2026-12-31")]
+        report = compare(rows, list(rows), date_index=2, date_end="2026-11-30")
+        self.assertEqual(report["out_of_range_in_source"], [2])
