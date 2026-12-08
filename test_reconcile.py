@@ -184,3 +184,24 @@ class RequiredColumnTests(unittest.TestCase):
         rows = [(1, "a", None), (2, "b", "2026-12-31")]
         report = compare(rows, list(rows), date_index=2, date_end="2026-11-30")
         self.assertEqual(report["out_of_range_in_source"], [2])
+
+    def test_group_totals_per_branch(self):
+        src = [(1, "Main", 100.0), (2, "Main", 50.0), (3, "Branch", 25.0)]
+        tgt = [(1, "Main", 100.0), (2, "Main", 40.0), (3, "Branch", 25.0)]
+        report = compare(src, tgt, amount_index=2, group_index=1)
+        self.assertEqual(report["group_totals"]["Main"], (150.0, 140.0, -10.0))
+        self.assertEqual(report["group_totals_mismatch"], ["Main"])
+        self.assertFalse(is_clean(report))
+
+    def test_group_totals_that_agree_stay_clean(self):
+        rows = [(1, "Main", 100.0), (2, "Branch", 25.0)]
+        report = compare(rows, list(rows), amount_index=2, group_index=1)
+        self.assertEqual(report["group_totals_mismatch"], [])
+        self.assertTrue(is_clean(report))
+
+    def test_group_totals_include_a_group_only_on_one_side(self):
+        src = [(1, "Main", 100.0)]
+        tgt = [(1, "Main", 100.0), (2, "New Branch", 40.0)]
+        report = compare(src, tgt, amount_index=2, group_index=1)
+        self.assertEqual(report["group_totals"]["New Branch"], (0.0, 40.0, 40.0))
+        self.assertEqual(report["group_totals_mismatch"], ["New Branch"])
