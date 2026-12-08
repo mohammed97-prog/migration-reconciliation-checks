@@ -64,3 +64,19 @@ python reconcile.py --source-db source.db --target-db target.db \
 Dates are compared as text, so the column has to sort the way it reads, which
 ISO dates do. An empty date is left to `--required-cols` rather than counted
 as out of range.
+
+## Totals by branch
+
+The row comparison catches a changed amount, but the business often wants the
+total per branch or per product to agree as well. Pass the group column with
+the amount column and the script prints the totals on both sides with the
+difference, and fails the run when a group does not agree:
+
+```
+python reconcile.py --source-db source.db --target-db target.db \
+    --table accounts --key id --columns branch,holder,balance \
+    --amount-column balance --group-col branch
+```
+
+A group that exists on one side only is listed too, with zero on the other
+side, so a branch that was dropped or added in the migration shows up.
