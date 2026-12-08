@@ -101,9 +101,35 @@ def out_of_range_keys(rows, date_index, start=None, end=None):
     return keys
 
 
+def group_totals(source_rows, target_rows, group_index, amount_index):
+    """Totals of the amount column per value of a group column, on both sides.
+
+    The group column is usually something the business reconciles by, such as
+    the branch or the product. Returns a dict of group value to a tuple of
+    (source total, target total, target minus source).
+    """
+    def totals(rows):
+        out = {}
+        for row in rows:
+            value = row[group_index]
+            amount = row[amount_index] or 0
+            out[value] = out.get(value, 0.0) + amount
+        return out
+
+    src = totals(source_rows)
+    tgt = totals(target_rows)
+    result = {}
+    for value in sorted(set(src) | set(tgt), key=str):
+        source_total = round(src.get(value, 0.0), 2)
+        target_total = round(tgt.get(value, 0.0), 2)
+        result[value] = (source_total, target_total,
+                         round(target_total - source_total, 2))
+    return result
+
+
 def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             required_indexes=None, ignore_indexes=None, column_names=None,
-            date_index=None, date_start=None, date_end=None):
+            date_index=None, date_start=None, date_end=None, group_index=None):
     required_indexes = required_indexes or []
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
@@ -148,6 +174,13 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             source_rows, date_index, date_start, date_end)
         report["out_of_range_in_target"] = out_of_range_keys(
             target_rows, date_index, date_start, date_end)
+    if group_index is not None and amount_index is not None:
+        totals = group_totals(source_rows, target_rows, group_index, amount_index)
+        report["group_totals"] = totals
+        report["group_totals_mismatch"] = [
+            value for value, (src, tgt, diff) in totals.items()
+            if abs(diff) > tolerance
+        ]
     return report
 
 
@@ -171,6 +204,7 @@ def is_clean(report):
         and not report["empty_in_target"]
         and not report.get("out_of_range_in_source")
         and not report.get("out_of_range_in_target")
+        and not report.get("group_totals_mismatch")
         and totals_match(report)
     )
 
@@ -222,6 +256,9 @@ def main():
     p.add_argument("--ignore-cols",
                    help="comma separated columns to leave out of the row comparison, "
                         "for values that change on their own like an update timestamp")
+    p.add_argument("--group-col",
+                   help="column to total the amount column by on both sides, "
+                        "for example branch")
     p.add_argument("--date-col",
                    help="date column to check against a window, for example txn_date")
     p.add_argument("--date-from", help="earliest date allowed in --date-col")
@@ -255,6 +292,14 @@ def main():
             ignored_names.append(name)
     ignore_indexes = [1 + columns.index(name) for name in ignored_names]
 
+    group_index = None
+    if args.group_col:
+        if args.group_col not in columns:
+            p.error(f"{args.group_col} is not one of the compared columns")
+        if not args.amount_column:
+            p.error("--group-col needs --amount-column")
+        group_index = 1 + columns.index(args.group_col)
+
     date_index = None
     if args.date_col:
         if args.date_col not in columns:
@@ -275,6 +320,7 @@ def main():
             date_index,
             args.date_from,
             args.date_to,
+            group_index,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
@@ -288,8 +334,14 @@ def main():
         for name, count in sorted(report["column_changes"].items(),
                                   key=lambda item: (-item[1], item[0])):
             print(f"  {name}: {count}")
+    if "group_totals" in report:
+        print(f"group_totals by {args.group_col}:")
+        for value, (src, tgt, diff) in report["group_totals"].items():
+            mark = "" if diff == 0 else "  <-- differs"
+            print(f"  {value}: source {src:.2f}, target {tgt:.2f}, "
+                  f"difference {diff:.2f}{mark}")
     for name, value in report.items():
-        if name == "column_changes":
+        if name in ("column_changes", "group_totals"):
             continue
         print(f"{name}: {value}")
     print("problem_keys:", problem_count(report))
