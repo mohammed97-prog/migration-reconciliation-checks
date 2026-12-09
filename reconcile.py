@@ -72,6 +72,27 @@ def duplicate_keys(rows):
     return sorted(dupes)
 
 
+def key_shape_issues(rows):
+    """Keys that are not written in the clean form, or that share one.
+
+    A migration that trims or upper-cases account numbers on one side turns
+    " 1234" into "1234", and a target that holds both quietly counts one
+    account twice. Returns the cleaned key mapped to the ways it was written,
+    for every key written with spaces or in a different case, and for every
+    cleaned key that more than one written key maps to.
+    """
+    groups = {}
+    for row in rows:
+        key = row[0]
+        cleaned = key.strip().upper() if isinstance(key, str) else key
+        groups.setdefault(cleaned, []).append(key)
+    return {
+        cleaned: keys
+        for cleaned, keys in groups.items()
+        if len(keys) > 1 or any(key != cleaned for key in keys)
+    }
+
+
 def empty_value_keys(rows, required_indexes):
     """Keys whose row has a null or blank value in a required column."""
     keys = []
@@ -157,6 +178,8 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         "target_count": len(target_rows),
         "duplicate_keys_in_source": duplicate_keys(source_rows),
         "duplicate_keys_in_target": duplicate_keys(target_rows),
+        "key_shape_in_source": key_shape_issues(source_rows),
+        "key_shape_in_target": key_shape_issues(target_rows),
         "missing_in_target": sorted(set(src) - set(tgt)),
         "unexpected_in_target": sorted(set(tgt) - set(src)),
         "changed": changed,
@@ -197,6 +220,8 @@ def is_clean(report):
         report["source_count"] == report["target_count"]
         and not report["duplicate_keys_in_source"]
         and not report["duplicate_keys_in_target"]
+        and not report.get("key_shape_in_source")
+        and not report.get("key_shape_in_target")
         and not report["missing_in_target"]
         and not report["unexpected_in_target"]
         and not report["changed"]
@@ -217,6 +242,9 @@ def problem_count(report):
                   "empty_in_source", "empty_in_target",
                   "out_of_range_in_source", "out_of_range_in_target"):
         keys.update(report.get(field, []))
+    for field in ("key_shape_in_source", "key_shape_in_target"):
+        for written in report.get(field, {}).values():
+            keys.update(written)
     return len(keys)
 
 
@@ -238,6 +266,11 @@ def exceptions_csv(report):
     for field, label in issues:
         for key in report.get(field, []):
             lines.append(f"{key},{label}")
+    for field, label in (("key_shape_in_source", "key shape in source"),
+                         ("key_shape_in_target", "key shape in target")):
+        for written in report.get(field, {}).values():
+            for key in written:
+                lines.append(f"{key},{label}")
     return "\n".join(lines) + "\n"
 
 
