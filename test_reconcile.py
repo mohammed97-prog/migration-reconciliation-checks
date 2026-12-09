@@ -1,6 +1,7 @@
 import unittest
 
-from reconcile import compare, duplicate_keys, exceptions_csv, is_clean, problem_count
+from reconcile import (compare, duplicate_keys, exceptions_csv, is_clean,
+                       key_shape_issues, problem_count)
 
 
 class CompareTests(unittest.TestCase):
@@ -205,3 +206,44 @@ class RequiredColumnTests(unittest.TestCase):
         report = compare(src, tgt, amount_index=2, group_index=1)
         self.assertEqual(report["group_totals"]["New Branch"], (0.0, 40.0, 40.0))
         self.assertEqual(report["group_totals_mismatch"], ["New Branch"])
+
+
+class KeyShapeTests(unittest.TestCase):
+    def test_a_padded_key_collides_with_the_clean_one(self):
+        src = [("1234", "a", 10.0)]
+        tgt = [(" 1234", "a", 10.0)]
+        report = compare(src, tgt)
+        self.assertEqual(report["key_shape_in_target"], {"1234": [" 1234"]})
+        self.assertEqual(report["key_shape_in_source"], {})
+        self.assertFalse(is_clean(report))
+
+    def test_keys_differing_only_in_case_collide(self):
+        rows = [("ACC-1", "a", 10.0), ("acc-1", "b", 20.0)]
+        self.assertEqual(key_shape_issues(rows), {"ACC-1": ["ACC-1", "acc-1"]})
+
+    def test_unique_keys_leave_the_check_empty(self):
+        rows = [("ACC-1", "a", 10.0), ("ACC-2", "b", 20.0)]
+        self.assertEqual(key_shape_issues(rows), {})
+        report = compare(rows, list(rows))
+        self.assertEqual(report["key_shape_in_source"], {})
+        self.assertTrue(is_clean(report))
+
+    def test_numeric_keys_are_compared_as_they_are(self):
+        rows = [(1, "a"), (2, "b")]
+        self.assertEqual(key_shape_issues(rows), {})
+
+    def test_the_colliding_keys_count_once_each(self):
+        src = [("ACC-1", "a", 10.0)]
+        tgt = [("ACC-1", "a", 10.0), ("acc-1 ", "b", 20.0)]
+        report = compare(src, tgt)
+        self.assertEqual(report["key_shape_in_target"],
+                         {"ACC-1": ["ACC-1", "acc-1 "]})
+        # The padded key is unexpected in the target and both written forms
+        # fail the key shape check, so two keys carry a problem.
+        self.assertEqual(problem_count(report), 2)
+
+    def test_the_exceptions_csv_names_the_collision(self):
+        src = [("1234", "a", 10.0)]
+        tgt = [(" 1234", "a", 10.0)]
+        csv = exceptions_csv(compare(src, tgt))
+        self.assertIn(" 1234,key shape in target", csv)
