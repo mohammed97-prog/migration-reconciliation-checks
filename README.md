@@ -8,6 +8,10 @@ with any database driver.
 
 - row count on both sides
 - duplicate keys on either side (a silent source of wrong totals)
+- keys that are written differently but read the same once spaces and case are
+  ignored (`1234` and ` 1234`, or `ACC-1` and `acc-1`), which a migration that
+  trims or upper-cases keys on one side leaves behind as two accounts that are
+  really one
 - total of a numeric column (for example balances)
 - rows missing in the target, unexpected rows in the target
 - rows whose content differs, compared column by column
@@ -64,6 +68,21 @@ python reconcile.py --source-db source.db --target-db target.db \
 Dates are compared as text, so the column has to sort the way it reads, which
 ISO dates do. An empty date is left to `--required-cols` rather than counted
 as out of range.
+
+## Keys that look the same
+
+A migration often trims or upper-cases keys on the target, so ` 1234` and
+`1234` end up as two rows that reconcile by key but are one account. The check
+runs on every run and lists the keys under `key_shape_in_source` and
+`key_shape_in_target`, cleaned key first and the ways it was written after it:
+
+```
+key_shape_in_target: {'1234': ['1234', ' 1234']}
+```
+
+A key written with spaces or in another case, and a key that reads the same as
+another one, fail the run like any other problem and appear in the exceptions
+CSV as `key shape in source` or `key shape in target`.
 
 ## Totals by branch
 
