@@ -247,3 +247,39 @@ class KeyShapeTests(unittest.TestCase):
         tgt = [(" 1234", "a", 10.0)]
         csv = exceptions_csv(compare(src, tgt))
         self.assertIn(" 1234,key shape in target", csv)
+
+
+class GroupCountTests(unittest.TestCase):
+    def test_rows_per_branch_are_counted_on_both_sides(self):
+        src = [(1, "Main", 100.0), (2, "Main", 50.0), (3, "Branch", 25.0)]
+        tgt = [(1, "Main", 100.0), (2, "Main", 50.0), (3, "Branch", 25.0)]
+        report = compare(src, tgt, amount_index=2, group_index=1)
+        self.assertEqual(report["group_counts"],
+                         {"Branch": (1, 1), "Main": (2, 2)})
+        self.assertEqual(report["group_count_mismatch"], [])
+        self.assertTrue(is_clean(report))
+
+    def test_a_branch_that_lost_a_row_fails_the_run(self):
+        src = [(1, "Main", 100.0), (2, "Main", 50.0)]
+        tgt = [(1, "Main", 150.0)]
+        report = compare(src, tgt, amount_index=2, group_index=1)
+        self.assertEqual(report["group_counts"]["Main"], (2, 1))
+        self.assertEqual(report["group_count_mismatch"], ["Main"])
+        self.assertFalse(is_clean(report))
+
+    def test_totals_can_agree_while_the_counts_do_not(self):
+        # A zero value posting that did not survive the migration leaves the
+        # branch total alone and takes a row with it.
+        src = [(1, "Main", 100.0), (2, "Main", 0.0)]
+        tgt = [(1, "Main", 100.0)]
+        report = compare(src, tgt, amount_index=2, group_index=1)
+        self.assertEqual(report["group_totals_mismatch"], [])
+        self.assertEqual(report["group_count_mismatch"], ["Main"])
+        self.assertFalse(is_clean(report))
+
+    def test_a_group_on_one_side_only_is_a_count_mismatch(self):
+        src = [(1, "Main", 100.0)]
+        tgt = [(1, "Main", 100.0), (2, "New Branch", 40.0)]
+        report = compare(src, tgt, amount_index=2, group_index=1)
+        self.assertEqual(report["group_counts"]["New Branch"], (0, 1))
+        self.assertEqual(report["group_count_mismatch"], ["New Branch"])
