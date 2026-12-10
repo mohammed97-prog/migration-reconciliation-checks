@@ -84,6 +84,10 @@ A key written with spaces or in another case, and a key that reads the same as
 another one, fail the run like any other problem and appear in the exceptions
 CSV as `key shape in source` or `key shape in target`.
 
+A group whose row count differs fails the run as well and is listed under
+`group_count_mismatch`, so a branch that lost rows while another gained them
+does not slip through on the totals alone.
+
 ## Totals by branch
 
 The row comparison catches a changed amount, but the business often wants the
