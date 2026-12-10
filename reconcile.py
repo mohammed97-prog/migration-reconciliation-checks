@@ -148,6 +148,25 @@ def group_totals(source_rows, target_rows, group_index, amount_index):
     return result
 
 
+def group_counts(source_rows, target_rows, group_index):
+    """Number of rows per value of the group column, on both sides.
+
+    The totals can agree while one branch lost rows and another gained them,
+    so the count per group is checked beside the total.
+    """
+    def counts(rows):
+        out = {}
+        for row in rows:
+            value = row[group_index]
+            out[value] = out.get(value, 0) + 1
+        return out
+
+    src = counts(source_rows)
+    tgt = counts(target_rows)
+    return {value: (src.get(value, 0), tgt.get(value, 0))
+            for value in sorted(set(src) | set(tgt), key=str)}
+
+
 def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             required_indexes=None, ignore_indexes=None, column_names=None,
             date_index=None, date_start=None, date_end=None, group_index=None):
@@ -204,6 +223,11 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             value for value, (src, tgt, diff) in totals.items()
             if abs(diff) > tolerance
         ]
+        counts = group_counts(source_rows, target_rows, group_index)
+        report["group_counts"] = counts
+        report["group_count_mismatch"] = [
+            value for value, (src, tgt) in counts.items() if src != tgt
+        ]
     return report
 
 
@@ -230,6 +254,7 @@ def is_clean(report):
         and not report.get("out_of_range_in_source")
         and not report.get("out_of_range_in_target")
         and not report.get("group_totals_mismatch")
+        and not report.get("group_count_mismatch")
         and totals_match(report)
     )
 
