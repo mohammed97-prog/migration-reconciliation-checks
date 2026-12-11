@@ -1,7 +1,7 @@
 import unittest
 
 from reconcile import (compare, duplicate_keys, exceptions_csv, is_clean,
-                       key_shape_issues, problem_count)
+                       key_shape_issues, orphan_keys, problem_count)
 
 
 class CompareTests(unittest.TestCase):
@@ -283,3 +283,33 @@ class GroupCountTests(unittest.TestCase):
         report = compare(src, tgt, amount_index=2, group_index=1)
         self.assertEqual(report["group_counts"]["New Branch"], (0, 1))
         self.assertEqual(report["group_count_mismatch"], ["New Branch"])
+
+
+class OrphanTests(unittest.TestCase):
+    def test_child_rows_pointing_at_a_missing_parent_are_listed(self):
+        child = [(1, 10, 500.0), (2, 11, 300.0), (3, 12, 100.0)]
+        self.assertEqual(orphan_keys(child, 1, [10, 12]), [2])
+
+    def test_an_empty_reference_is_left_to_the_required_check(self):
+        child = [(1, None, 500.0), (2, 11, 300.0)]
+        self.assertEqual(orphan_keys(child, 1, [11]), [])
+
+    def test_a_reference_that_resolves_keeps_the_report_clean(self):
+        rows = [(1, "Amal", 10), (2, "Omar", 11)]
+        report = compare(rows, list(rows), fk_index=2,
+                         source_parent_keys=[10, 11],
+                         target_parent_keys=[10, 11])
+        self.assertEqual(report["orphans_in_source"], [])
+        self.assertEqual(report["orphans_in_target"], [])
+        self.assertTrue(is_clean(report))
+
+    def test_an_orphan_fails_the_run(self):
+        rows = [(1, "Amal", 10), (2, "Omar", 99)]
+        report = compare(rows, list(rows), fk_index=2,
+                         source_parent_keys=[10, 11],
+                         target_parent_keys=[10, 11])
+        self.assertEqual(report["orphans_in_source"], [2])
+        self.assertFalse(is_clean(report))
+        self.assertEqual(problem_count(report), 1)
+        self.assertIn("2,reference missing in source parent",
+                      exceptions_csv(report))
