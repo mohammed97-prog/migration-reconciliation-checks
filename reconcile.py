@@ -122,6 +122,28 @@ def out_of_range_keys(rows, date_index, start=None, end=None):
     return keys
 
 
+def orphan_keys(rows, fk_index, parent_keys):
+    """Child keys whose reference does not exist in the parent table.
+
+    A migration that loads the child table before the parent, or that drops
+    parent rows as duplicates, leaves child rows pointing at nothing. Those
+    rows are not visible in a row by row comparison of the child table: the
+    child row is intact and only the parent is missing.
+
+    An empty reference is left to the required columns check, because a
+    missing value is a different problem from a reference that points nowhere.
+    """
+    parents = set(parent_keys)
+    out = []
+    for row in rows:
+        value = row[fk_index]
+        if is_empty(value):
+            continue
+        if value not in parents:
+            out.append(row[0])
+    return sorted(out)
+
+
 def group_totals(source_rows, target_rows, group_index, amount_index):
     """Totals of the amount column per value of a group column, on both sides.
 
@@ -169,7 +191,8 @@ def group_counts(source_rows, target_rows, group_index):
 
 def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             required_indexes=None, ignore_indexes=None, column_names=None,
-            date_index=None, date_start=None, date_end=None, group_index=None):
+            date_index=None, date_start=None, date_end=None, group_index=None,
+            fk_index=None, source_parent_keys=None, target_parent_keys=None):
     required_indexes = required_indexes or []
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
@@ -216,6 +239,13 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             source_rows, date_index, date_start, date_end)
         report["out_of_range_in_target"] = out_of_range_keys(
             target_rows, date_index, date_start, date_end)
+    if fk_index is not None:
+        if source_parent_keys is not None:
+            report["orphans_in_source"] = orphan_keys(
+                source_rows, fk_index, source_parent_keys)
+        if target_parent_keys is not None:
+            report["orphans_in_target"] = orphan_keys(
+                target_rows, fk_index, target_parent_keys)
     if group_index is not None and amount_index is not None:
         totals = group_totals(source_rows, target_rows, group_index, amount_index)
         report["group_totals"] = totals
@@ -255,6 +285,8 @@ def is_clean(report):
         and not report.get("out_of_range_in_target")
         and not report.get("group_totals_mismatch")
         and not report.get("group_count_mismatch")
+        and not report.get("orphans_in_source")
+        and not report.get("orphans_in_target")
         and totals_match(report)
     )
 
@@ -265,7 +297,8 @@ def problem_count(report):
     for field in ("duplicate_keys_in_source", "duplicate_keys_in_target",
                   "missing_in_target", "unexpected_in_target", "changed",
                   "empty_in_source", "empty_in_target",
-                  "out_of_range_in_source", "out_of_range_in_target"):
+                  "out_of_range_in_source", "out_of_range_in_target",
+                  "orphans_in_source", "orphans_in_target"):
         keys.update(report.get(field, []))
     for field in ("key_shape_in_source", "key_shape_in_target"):
         for written in report.get(field, {}).values():
@@ -286,6 +319,8 @@ def exceptions_csv(report):
         ("empty_in_target", "empty in target"),
         ("out_of_range_in_source", "date out of range in source"),
         ("out_of_range_in_target", "date out of range in target"),
+        ("orphans_in_source", "reference missing in source parent"),
+        ("orphans_in_target", "reference missing in target parent"),
     ]
     lines = ["key,issue"]
     for field, label in issues:
@@ -297,6 +332,12 @@ def exceptions_csv(report):
             for key in written:
                 lines.append(f"{key},{label}")
     return "\n".join(lines) + "\n"
+
+
+def parent_keys(conn, table, key):
+    """Every key in the parent table, for the reference check."""
+    cur = conn.execute(f"SELECT {key} FROM {table}")
+    return [row[0] for row in cur]
 
 
 def main():
@@ -321,6 +362,12 @@ def main():
                    help="date column to check against a window, for example txn_date")
     p.add_argument("--date-from", help="earliest date allowed in --date-col")
     p.add_argument("--date-to", help="latest date allowed in --date-col")
+    p.add_argument("--parent-db",
+                   help="database holding the parent table, for the reference check")
+    p.add_argument("--parent-table", help="parent table the child column points at")
+    p.add_argument("--parent-key", help="key column of the parent table")
+    p.add_argument("--parent-col",
+                   help="column of the compared table that holds the parent key")
     p.add_argument("--column-report", action="store_true",
                    help="print how many rows differ in each column")
     p.add_argument("--exceptions-csv",
@@ -358,6 +405,16 @@ def main():
             p.error("--group-col needs --amount-column")
         group_index = 1 + columns.index(args.group_col)
 
+    fk_index = None
+    if args.parent_col or args.parent_db or args.parent_table or args.parent_key:
+        if not (args.parent_db and args.parent_table and args.parent_key
+                and args.parent_col):
+            p.error("the parent check needs --parent-db, --parent-table, "
+                    "--parent-key and --parent-col")
+        if args.parent_col not in columns and args.parent_col != args.key:
+            p.error(f"{args.parent_col} is not one of the compared columns")
+        fk_index = 0 if args.parent_col == args.key else 1 + columns.index(args.parent_col)
+
     date_index = None
     if args.date_col:
         if args.date_col not in columns:
@@ -367,6 +424,15 @@ def main():
         date_index = 1 + columns.index(args.date_col)
 
     with sqlite3.connect(args.source_db) as s, sqlite3.connect(args.target_db) as t:
+        source_parent_keys = target_parent_keys = None
+        if fk_index is not None:
+            parent = sqlite3.connect(args.parent_db)
+            try:
+                source_parent_keys = parent_keys(parent, args.parent_table,
+                                                 args.parent_key)
+                target_parent_keys = source_parent_keys
+            finally:
+                parent.close()
         report = compare(
             fetch_rows(s, args.table, args.key, columns),
             fetch_rows(t, args.table, args.key, columns),
@@ -379,6 +445,9 @@ def main():
             args.date_from,
             args.date_to,
             group_index,
+            fk_index,
+            source_parent_keys,
+            target_parent_keys,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
