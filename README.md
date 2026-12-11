@@ -20,6 +20,9 @@ with any database driver.
   account number or holder name does not slip through
 - columns left out of the row comparison, when `--ignore-cols` is set, for
   values the migration sets itself such as an update timestamp
+- child rows whose parent row is missing, when the `--parent-*` options are
+  set, so a row that points at nothing after the migration is caught even
+  though the child row itself is intact
 
 ## Try it
 
@@ -51,6 +54,24 @@ can be handed to whoever fixes the data.
 
 The exit code is 0 when everything matches and 1 otherwise, so it can be used
 in a cutover checklist or a CI job.
+
+## Reference check
+
+A child row can be copied perfectly and still be broken, because the row it
+points at did not come across. Point the run at the parent table and it lists
+the child keys whose reference is not there:
+
+```
+python reconcile.py --source-db source.db --target-db target.db \
+    --table accounts --key id --columns holder,balance,branch_id \
+    --parent-db source.db --parent-table branches --parent-key id \
+    --parent-col branch_id
+```
+
+The keys land in `orphans_in_source` and `orphans_in_target`, fail the run, and
+appear in the exceptions CSV. An empty reference is not counted here: it is a
+missing value, which `--required-cols` covers, rather than a reference that
+points at nothing.
 
 ## Date window
 
