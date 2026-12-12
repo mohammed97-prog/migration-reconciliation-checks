@@ -144,6 +144,19 @@ def orphan_keys(rows, fk_index, parent_keys):
     return sorted(out)
 
 
+def empty_counts(rows, column_names):
+    """How many rows carry an empty value in each compared column.
+
+    A migration that turns blanks into nulls, or fills nulls with a default,
+    changes these counts without changing a single row in the comparison, so
+    they are worth reading beside the row by row result.
+    """
+    counts = {}
+    for i, name in enumerate(column_names, start=1):
+        counts[name] = sum(1 for row in rows if is_empty(row[i]))
+    return counts
+
+
 def group_totals(source_rows, target_rows, group_index, amount_index):
     """Totals of the amount column per value of a group column, on both sides.
 
@@ -239,6 +252,15 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             source_rows, date_index, date_start, date_end)
         report["out_of_range_in_target"] = out_of_range_keys(
             target_rows, date_index, date_start, date_end)
+    if column_names:
+        source_empty = empty_counts(source_rows, column_names)
+        target_empty = empty_counts(target_rows, column_names)
+        report["empty_counts_in_source"] = source_empty
+        report["empty_counts_in_target"] = target_empty
+        report["empty_count_mismatch"] = [
+            name for name in column_names
+            if source_empty[name] != target_empty[name]
+        ]
     if fk_index is not None:
         if source_parent_keys is not None:
             report["orphans_in_source"] = orphan_keys(
@@ -285,6 +307,7 @@ def is_clean(report):
         and not report.get("out_of_range_in_target")
         and not report.get("group_totals_mismatch")
         and not report.get("group_count_mismatch")
+        and not report.get("empty_count_mismatch")
         and not report.get("orphans_in_source")
         and not report.get("orphans_in_target")
         and totals_match(report)
@@ -461,6 +484,11 @@ def main():
         for name, count in sorted(report["column_changes"].items(),
                                   key=lambda item: (-item[1], item[0])):
             print(f"  {name}: {count}")
+    if report.get("empty_count_mismatch"):
+        print("empty_count_mismatch:")
+        for name in report["empty_count_mismatch"]:
+            print(f"  {name}: source {report['empty_counts_in_source'][name]}, "
+                  f"target {report['empty_counts_in_target'][name]}")
     if "group_totals" in report:
         print(f"group_totals by {args.group_col}:")
         for value, (src, tgt, diff) in report["group_totals"].items():
