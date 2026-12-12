@@ -23,6 +23,9 @@ with any database driver.
 - child rows whose parent row is missing, when the `--parent-*` options are
   set, so a row that points at nothing after the migration is caught even
   though the child row itself is intact
+- how many rows are empty in each compared column, on both sides: a migration
+  that turns blanks into nulls, or fills nulls with a default, changes those
+  counts without changing a single row in the row by row comparison
 
 ## Try it
 
@@ -54,6 +57,14 @@ can be handed to whoever fixes the data.
 
 The exit code is 0 when everything matches and 1 otherwise, so it can be used
 in a cutover checklist or a CI job.
+
+## Empty values per column
+
+Every run reports `empty_counts_in_source` and `empty_counts_in_target`, the
+number of rows with a null or blank value in each compared column, and lists
+any column where the two sides differ under `empty_count_mismatch`, which fails
+the run. This is how a mapping that quietly replaces an empty value with a zero
+or a default shows up, since the rows themselves compare as equal.
 
 ## Reference check
 
