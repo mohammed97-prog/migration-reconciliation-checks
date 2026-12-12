@@ -1,7 +1,7 @@
 import unittest
 
-from reconcile import (compare, duplicate_keys, exceptions_csv, is_clean,
-                       key_shape_issues, orphan_keys, problem_count)
+from reconcile import (compare, duplicate_keys, empty_counts, exceptions_csv,
+                       is_clean, key_shape_issues, orphan_keys, problem_count)
 
 
 class CompareTests(unittest.TestCase):
@@ -313,3 +313,26 @@ class OrphanTests(unittest.TestCase):
         self.assertEqual(problem_count(report), 1)
         self.assertIn("2,reference missing in source parent",
                       exceptions_csv(report))
+
+
+class EmptyCountTests(unittest.TestCase):
+    def test_counts_empties_per_column(self):
+        rows = [(1, "Amal", None), (2, "  ", 5.0), (3, "Huda", 7.0)]
+        self.assertEqual(empty_counts(rows, ["holder", "balance"]),
+                         {"holder": 1, "balance": 1})
+
+    def test_the_same_counts_keep_the_run_clean(self):
+        rows = [(1, "Amal", None), (2, "Omar", 5.0)]
+        report = compare(rows, list(rows), column_names=["holder", "balance"])
+        self.assertEqual(report["empty_count_mismatch"], [])
+        self.assertTrue(is_clean(report))
+
+    def test_a_filled_in_value_is_reported_even_when_the_column_is_ignored(self):
+        source = [(1, "Amal", None), (2, "Omar", 5.0)]
+        target = [(1, "Amal", 0.0), (2, "Omar", 5.0)]
+        report = compare(source, target, ignore_indexes=[2],
+                         column_names=["holder", "balance"])
+        self.assertEqual(report["empty_count_mismatch"], ["balance"])
+        self.assertEqual(report["empty_counts_in_source"], {"holder": 0, "balance": 1})
+        self.assertEqual(report["empty_counts_in_target"], {"holder": 0, "balance": 0})
+        self.assertFalse(is_clean(report))
