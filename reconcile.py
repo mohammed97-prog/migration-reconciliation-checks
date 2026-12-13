@@ -157,6 +157,28 @@ def empty_counts(rows, column_names):
     return counts
 
 
+def changed_samples(src, tgt, changed, column_names, limit=10,
+                    ignore_indexes=()):
+    """The first few changed keys with the columns that differ on each.
+
+    A count of changed rows tells the reviewer how bad it is; the values tell
+    them which mapping went wrong, without opening either database.
+    """
+    samples = []
+    for key in changed[:limit]:
+        differences = []
+        for i, (x, y) in enumerate(zip(src[key], tgt[key])):
+            if i in ignore_indexes or values_match(x, y, 0):
+                continue
+            differences.append({
+                "column": column_names[i] if column_names else str(i),
+                "source": x,
+                "target": y,
+            })
+        samples.append({"key": key, "differences": differences})
+    return samples
+
+
 def group_totals(source_rows, target_rows, group_index, amount_index):
     """Totals of the amount column per value of a group column, on both sides.
 
@@ -205,7 +227,8 @@ def group_counts(source_rows, target_rows, group_index):
 def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             required_indexes=None, ignore_indexes=None, column_names=None,
             date_index=None, date_start=None, date_end=None, group_index=None,
-            fk_index=None, source_parent_keys=None, target_parent_keys=None):
+            fk_index=None, source_parent_keys=None, target_parent_keys=None,
+            sample_limit=10):
     required_indexes = required_indexes or []
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
@@ -229,6 +252,8 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             rounded.append(key)
 
     report = {
+        "changed_samples": changed_samples(src, tgt, changed, column_names,
+                                           sample_limit, skipped),
         "source_count": len(source_rows),
         "target_count": len(target_rows),
         "duplicate_keys_in_source": duplicate_keys(source_rows),
@@ -484,6 +509,13 @@ def main():
         for name, count in sorted(report["column_changes"].items(),
                                   key=lambda item: (-item[1], item[0])):
             print(f"  {name}: {count}")
+    if report.get("changed_samples"):
+        print("changed_samples:")
+        for sample in report["changed_samples"]:
+            print(f"  {sample['key']}:")
+            for diff in sample["differences"]:
+                print(f"    {diff['column']}: source {diff['source']!r}, "
+                      f"target {diff['target']!r}")
     if report.get("empty_count_mismatch"):
         print("empty_count_mismatch:")
         for name in report["empty_count_mismatch"]:
@@ -496,7 +528,7 @@ def main():
             print(f"  {value}: source {src:.2f}, target {tgt:.2f}, "
                   f"difference {diff:.2f}{mark}")
     for name, value in report.items():
-        if name in ("column_changes", "group_totals"):
+        if name in ("column_changes", "group_totals", "changed_samples"):
             continue
         print(f"{name}: {value}")
     print("problem_keys:", problem_count(report))
