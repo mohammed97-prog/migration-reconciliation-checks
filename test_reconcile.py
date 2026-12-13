@@ -1,7 +1,8 @@
 import unittest
 
-from reconcile import (compare, duplicate_keys, empty_counts, exceptions_csv,
-                       is_clean, key_shape_issues, orphan_keys, problem_count)
+from reconcile import (changed_samples, compare, duplicate_keys, empty_counts,
+                       exceptions_csv, is_clean, key_shape_issues, orphan_keys,
+                       problem_count)
 
 
 class CompareTests(unittest.TestCase):
@@ -336,3 +337,32 @@ class EmptyCountTests(unittest.TestCase):
         self.assertEqual(report["empty_counts_in_source"], {"holder": 0, "balance": 1})
         self.assertEqual(report["empty_counts_in_target"], {"holder": 0, "balance": 0})
         self.assertFalse(is_clean(report))
+
+
+class ChangedSampleTests(unittest.TestCase):
+    def test_a_changed_row_is_shown_with_the_columns_that_differ(self):
+        source = [(1, "Amal", 1500.0), (2, "Omar", 320.5)]
+        target = [(1, "Amal", 1500.0), (2, "Omar", 330.5)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual(report["changed"], [2])
+        self.assertEqual(report["changed_samples"], [
+            {"key": 2, "differences": [
+                {"column": "balance", "source": 320.5, "target": 330.5}]},
+        ])
+
+    def test_the_sample_stops_at_the_limit(self):
+        source = [(i, "A", float(i)) for i in range(1, 8)]
+        target = [(i, "A", float(i) + 1) for i in range(1, 8)]
+        report = compare(source, target, column_names=["holder", "balance"],
+                         sample_limit=3)
+        self.assertEqual(len(report["changed"]), 7)
+        self.assertEqual(len(report["changed_samples"]), 3)
+        self.assertEqual([s["key"] for s in report["changed_samples"]], [1, 2, 3])
+
+    def test_an_ignored_column_is_left_out_of_the_sample(self):
+        source = [(1, "Amal", 10.0)]
+        target = [(1, "Amal", 11.0)]
+        report = compare(source, target, ignore_indexes=[2],
+                         column_names=["holder", "balance"])
+        self.assertEqual(report["changed"], [])
+        self.assertEqual(report["changed_samples"], [])
