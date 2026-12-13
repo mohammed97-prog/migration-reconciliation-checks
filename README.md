@@ -14,7 +14,9 @@ with any database driver.
   really one
 - total of a numeric column (for example balances)
 - rows missing in the target, unexpected rows in the target
-- rows whose content differs, compared column by column
+- rows whose content differs, compared column by column, with the first ten
+  shown key by key and column by column so the reviewer sees the values that
+  moved without opening either database
 - rows that differ only by rounding, when `--tolerance` is set
 - columns that must not be empty, when `--required-cols` is set, so a null
   account number or holder name does not slip through
@@ -57,6 +59,14 @@ can be handed to whoever fixes the data.
 
 The exit code is 0 when everything matches and 1 otherwise, so it can be used
 in a cutover checklist or a CI job.
+
+## What changed, and by how much
+
+`changed_samples` prints the first ten changed keys with the column, the source
+value and the target value on each. It is the fastest way to see which mapping
+went wrong: a whole column moving usually means a wrong source column, a few
+rows usually means bad data. The count stays in `changed` and the full list in
+the exceptions CSV.
 
 ## Empty values per column
 
