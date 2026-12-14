@@ -224,6 +224,23 @@ def group_counts(source_rows, target_rows, group_index):
             for value in sorted(set(src) | set(tgt), key=str)}
 
 
+def field_line(name, value, limit=10):
+    """One printed line for a report field, shortened when it is a long list.
+
+    A migration can leave thousands of keys missing on one side, and printing
+    every one of them buries the counts a reviewer reads first. A list or dict
+    longer than the limit is cut to its first entries with the full size in
+    front, so the line still says how many there are.
+    """
+    if isinstance(value, (list, tuple)) and len(value) > limit:
+        return (f"{name}: {len(value)} keys, first {limit}: "
+                f"{list(value[:limit])}")
+    if isinstance(value, dict) and len(value) > limit:
+        return (f"{name}: {len(value)} entries, first {limit}: "
+                f"{dict(list(value.items())[:limit])}")
+    return f"{name}: {value}"
+
+
 def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             required_indexes=None, ignore_indexes=None, column_names=None,
             date_index=None, date_start=None, date_end=None, group_index=None,
@@ -420,6 +437,8 @@ def main():
                    help="print how many rows differ in each column")
     p.add_argument("--exceptions-csv",
                    help="write the keys with problems to this CSV file")
+    p.add_argument("--full-lists", action="store_true",
+                   help="print every key in a long list instead of the first ten")
     args = p.parse_args()
 
     columns = [c.strip() for c in args.columns.split(",")]
@@ -530,7 +549,10 @@ def main():
     for name, value in report.items():
         if name in ("column_changes", "group_totals", "changed_samples"):
             continue
-        print(f"{name}: {value}")
+        if args.full_lists:
+            print(f"{name}: {value}")
+        else:
+            print(field_line(name, value))
     print("problem_keys:", problem_count(report))
     ok = is_clean(report)
     print("RESULT:", "OK" if ok else "MISMATCH")
