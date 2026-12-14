@@ -1,8 +1,8 @@
 import unittest
 
 from reconcile import (changed_samples, compare, duplicate_keys, empty_counts,
-                       exceptions_csv, is_clean, key_shape_issues, orphan_keys,
-                       problem_count)
+                       exceptions_csv, field_line, is_clean, key_shape_issues,
+                       orphan_keys, problem_count)
 
 
 class CompareTests(unittest.TestCase):
@@ -366,3 +366,27 @@ class ChangedSampleTests(unittest.TestCase):
                          column_names=["holder", "balance"])
         self.assertEqual(report["changed"], [])
         self.assertEqual(report["changed_samples"], [])
+
+
+class FieldLineTests(unittest.TestCase):
+    """The printed report cuts long lists so the counts stay readable."""
+
+    def test_a_short_list_is_printed_in_full(self):
+        self.assertEqual(field_line("missing_in_target", [1, 2, 3]),
+                         "missing_in_target: [1, 2, 3]")
+
+    def test_a_long_list_keeps_its_size_and_the_first_ten(self):
+        keys = list(range(1, 26))
+        line = field_line("missing_in_target", keys)
+        self.assertTrue(line.startswith("missing_in_target: 25 keys, first 10: "))
+        self.assertTrue(line.endswith("[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"))
+
+    def test_the_limit_is_the_number_of_entries_shown(self):
+        line = field_line("unexpected_in_target", list(range(1, 6)), limit=2)
+        self.assertTrue(line.startswith("unexpected_in_target: 5 keys, first 2: "))
+        self.assertTrue(line.endswith("[1, 2]"))
+
+    def test_a_long_dict_is_also_cut(self):
+        value = {str(i): i for i in range(1, 15)}
+        line = field_line("key_shape_in_source", value)
+        self.assertTrue(line.startswith("key_shape_in_source: 14 entries, first 10: "))
