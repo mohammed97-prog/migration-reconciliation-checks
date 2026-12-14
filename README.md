@@ -53,6 +53,12 @@ difference in it is not a mismatch.
 Add `--column-report` to see which columns the differences sit in, as a count
 of rows per column, which usually points at the mapping that went wrong.
 
+A long list is printed with its size in front and only the first ten keys,
+so a migration that lost four thousand rows gives one readable line,
+`missing_in_target: 4210 keys, first 10: [...]`, instead of four thousand. Add
+`--full-lists` when the whole list is wanted, for example to pipe it into a
+file.
+
 The run prints `problem_keys`, the number of keys with at least one problem.
 Add `--exceptions-csv problems.csv` to write one line per problem key, which
 can be handed to whoever fixes the data.
