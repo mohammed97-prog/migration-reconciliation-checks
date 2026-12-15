@@ -62,6 +62,32 @@ def compare_rows(a, b, tolerance, ignore_indexes=()):
     return "rounded" if rounded else "same"
 
 
+def differs_only_by_whitespace(a, b, ignore_indexes=()):
+    """True when two rows are equal once the strings are stripped of the spaces
+    around them.
+
+    A migration that pads a text column, or trims it on one side only, leaves
+    values that read the same on a report but compare unequal, and a key that
+    is matched on them stops matching. The rows are still reported as changed,
+    because the stored value really is different; this says why.
+    """
+    if len(a) != len(b):
+        return False
+    saw_space = False
+    for i, (x, y) in enumerate(zip(a, b)):
+        if i in ignore_indexes:
+            continue
+        if is_number(x) and is_number(y):
+            if x != y:
+                return False
+            continue
+        if str(x).strip() != str(y).strip():
+            return False
+        if str(x) != str(y):
+            saw_space = True
+    return saw_space
+
+
 def duplicate_keys(rows):
     seen = set()
     dupes = set()
@@ -254,12 +280,15 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
 
     changed = []
     rounded = []
+    whitespace_only = []
     skipped = [i - 1 for i in ignore_indexes]
     column_changes = {}
     for key in sorted(src.keys() & tgt.keys()):
         state = compare_rows(src[key], tgt[key], tolerance, skipped)
         if state == "changed":
             changed.append(key)
+            if differs_only_by_whitespace(src[key], tgt[key], skipped):
+                whitespace_only.append(key)
             for i, (x, y) in enumerate(zip(src[key], tgt[key])):
                 if i in skipped or values_match(x, y, tolerance):
                     continue
@@ -280,6 +309,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         "missing_in_target": sorted(set(src) - set(tgt)),
         "unexpected_in_target": sorted(set(tgt) - set(src)),
         "changed": changed,
+        "whitespace_only": whitespace_only,
         "rounded": rounded,
         "empty_in_source": empty_value_keys(source_rows, required_indexes),
         "empty_in_target": empty_value_keys(target_rows, required_indexes),
@@ -535,6 +565,9 @@ def main():
             for diff in sample["differences"]:
                 print(f"    {diff['column']}: source {diff['source']!r}, "
                       f"target {diff['target']!r}")
+    if report.get("whitespace_only"):
+        print("whitespace_only:", report["whitespace_only"],
+              "- changed rows that differ only by spaces around the values")
     if report.get("empty_count_mismatch"):
         print("empty_count_mismatch:")
         for name in report["empty_count_mismatch"]:
@@ -547,7 +580,8 @@ def main():
             print(f"  {value}: source {src:.2f}, target {tgt:.2f}, "
                   f"difference {diff:.2f}{mark}")
     for name, value in report.items():
-        if name in ("column_changes", "group_totals", "changed_samples"):
+        if name in ("column_changes", "group_totals", "changed_samples",
+                    "whitespace_only"):
             continue
         if args.full_lists:
             print(f"{name}: {value}")
