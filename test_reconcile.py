@@ -390,3 +390,35 @@ class FieldLineTests(unittest.TestCase):
         value = {str(i): i for i in range(1, 15)}
         line = field_line("key_shape_in_source", value)
         self.assertTrue(line.startswith("key_shape_in_source: 14 entries, first 10: "))
+
+
+class WhitespaceOnlyTests(unittest.TestCase):
+    """A value that differs only by the spaces around it is still a change,
+    but the report says that is all it is."""
+
+    def test_padded_text_is_reported_as_whitespace_only(self):
+        source = [(1, "Amal", 10.0)]
+        target = [(1, " Amal ", 10.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual(report["changed"], [1])
+        self.assertEqual(report["whitespace_only"], [1])
+        self.assertFalse(is_clean(report))
+
+    def test_a_different_word_is_not_whitespace_only(self):
+        source = [(1, "Amal", 10.0)]
+        target = [(1, "Amal Ahmed", 10.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual(report["changed"], [1])
+        self.assertEqual(report["whitespace_only"], [])
+
+    def test_a_number_change_is_not_whitespace_only(self):
+        source = [(1, "Amal", 10.0)]
+        target = [(1, "Amal", 11.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual(report["whitespace_only"], [])
+
+    def test_identical_rows_are_clean_and_not_listed(self):
+        rows = [(1, "Amal", 10.0)]
+        report = compare(rows, list(rows), column_names=["holder", "balance"])
+        self.assertEqual(report["whitespace_only"], [])
+        self.assertTrue(is_clean(report))
