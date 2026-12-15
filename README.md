@@ -14,6 +14,11 @@ with any database driver.
   really one
 - total of a numeric column (for example balances)
 - rows missing in the target, unexpected rows in the target
+- rows whose values differ only by the spaces around them, listed under
+  `whitespace_only`: a migration that padded a column, or trimmed it on one
+  side only, leaves values that read the same on a report and stop matching
+  when they are used as a key. The row still counts as changed, because the
+  stored value is different
 - rows whose content differs, compared column by column, with the first ten
   shown key by key and column by column so the reviewer sees the values that
   moved without opening either database
