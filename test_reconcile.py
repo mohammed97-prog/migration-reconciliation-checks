@@ -422,3 +422,32 @@ class WhitespaceOnlyTests(unittest.TestCase):
         report = compare(rows, list(rows), column_names=["holder", "balance"])
         self.assertEqual(report["whitespace_only"], [])
         self.assertTrue(is_clean(report))
+
+
+class SignChangedTests(unittest.TestCase):
+    """A number that changed sign is called out on its own."""
+
+    def test_a_flipped_amount_is_reported(self):
+        source = [(1, "Amal", 500.0)]
+        target = [(1, "Amal", -500.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual(report["changed"], [1])
+        self.assertEqual(report["sign_changed"], [1])
+
+    def test_a_bigger_amount_is_not_a_sign_change(self):
+        source = [(1, "Amal", 500.0)]
+        target = [(1, "Amal", 5000.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual(report["changed"], [1])
+        self.assertEqual(report["sign_changed"], [])
+
+    def test_a_zero_on_one_side_is_not_a_sign_change(self):
+        source = [(1, "Amal", 0.0)]
+        target = [(1, "Amal", -500.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual(report["sign_changed"], [])
+
+    def test_an_unchanged_row_is_not_listed(self):
+        rows = [(1, "Amal", -500.0)]
+        report = compare(rows, list(rows), column_names=["holder", "balance"])
+        self.assertEqual(report["sign_changed"], [])
