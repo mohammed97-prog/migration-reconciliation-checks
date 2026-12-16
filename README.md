@@ -14,6 +14,9 @@ with any database driver.
   really one
 - total of a numeric column (for example balances)
 - rows missing in the target, unexpected rows in the target
+- rows where a number changed sign, listed under `sign_changed`: a debit
+  posted as a credit keeps the same size and turns the account the other way
+  round, which a total can hide
 - rows whose values differ only by the spaces around them, listed under
   `whitespace_only`: a migration that padded a column, or trimmed it on one
   side only, leaves values that read the same on a report and stop matching
