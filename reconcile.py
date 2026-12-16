@@ -88,6 +88,26 @@ def differs_only_by_whitespace(a, b, ignore_indexes=()):
     return saw_space
 
 
+def sign_changed(a, b, ignore_indexes=()):
+    """True when a numeric column holds a different sign on the two sides.
+
+    A debit posted as a credit is the classic migration error: the amount is
+    the same size, so a total can still look close, but the account now says
+    the opposite of what happened. Zero on either side is not a sign change,
+    an empty amount is a different problem.
+    """
+    for i, (x, y) in enumerate(zip(a, b)):
+        if i in ignore_indexes:
+            continue
+        if not (is_number(x) and is_number(y)):
+            continue
+        if float(x) == 0 or float(y) == 0:
+            continue
+        if (float(x) < 0) != (float(y) < 0):
+            return True
+    return False
+
+
 def duplicate_keys(rows):
     seen = set()
     dupes = set()
@@ -281,6 +301,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
     changed = []
     rounded = []
     whitespace_only = []
+    sign_changed_keys = []
     skipped = [i - 1 for i in ignore_indexes]
     column_changes = {}
     for key in sorted(src.keys() & tgt.keys()):
@@ -289,6 +310,8 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             changed.append(key)
             if differs_only_by_whitespace(src[key], tgt[key], skipped):
                 whitespace_only.append(key)
+            if sign_changed(src[key], tgt[key], skipped):
+                sign_changed_keys.append(key)
             for i, (x, y) in enumerate(zip(src[key], tgt[key])):
                 if i in skipped or values_match(x, y, tolerance):
                     continue
@@ -310,6 +333,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         "unexpected_in_target": sorted(set(tgt) - set(src)),
         "changed": changed,
         "whitespace_only": whitespace_only,
+        "sign_changed": sign_changed_keys,
         "rounded": rounded,
         "empty_in_source": empty_value_keys(source_rows, required_indexes),
         "empty_in_target": empty_value_keys(target_rows, required_indexes),
@@ -568,6 +592,9 @@ def main():
     if report.get("whitespace_only"):
         print("whitespace_only:", report["whitespace_only"],
               "- changed rows that differ only by spaces around the values")
+    if report.get("sign_changed"):
+        print("sign_changed:", report["sign_changed"],
+              "- rows where a number changed sign between source and target")
     if report.get("empty_count_mismatch"):
         print("empty_count_mismatch:")
         for name in report["empty_count_mismatch"]:
@@ -581,7 +608,7 @@ def main():
                   f"difference {diff:.2f}{mark}")
     for name, value in report.items():
         if name in ("column_changes", "group_totals", "changed_samples",
-                    "whitespace_only"):
+                    "whitespace_only", "sign_changed"):
             continue
         if args.full_lists:
             print(f"{name}: {value}")
