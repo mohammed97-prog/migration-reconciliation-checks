@@ -14,6 +14,9 @@ with any database driver.
   really one
 - total of a numeric column (for example balances)
 - rows missing in the target, unexpected rows in the target
+- rows that differ only by upper and lower case, listed under `case_only`:
+  upper-casing a code on one side leaves values that read the same and stop
+  matching when they are used as a key
 - rows where a number changed sign, listed under `sign_changed`: a debit
   posted as a credit keeps the same size and turns the account the other way
   round, which a total can hide
