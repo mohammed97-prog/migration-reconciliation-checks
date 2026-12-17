@@ -451,3 +451,32 @@ class SignChangedTests(unittest.TestCase):
         rows = [(1, "Amal", -500.0)]
         report = compare(rows, list(rows), column_names=["holder", "balance"])
         self.assertEqual(report["sign_changed"], [])
+
+
+class CaseOnlyTests(unittest.TestCase):
+    """A value that differs only by case is still a change, and is named."""
+
+    def test_upper_cased_code_is_reported(self):
+        source = [(1, "ACC-1", 10.0)]
+        target = [(1, "acc-1", 10.0)]
+        report = compare(source, target, column_names=["code", "balance"])
+        self.assertEqual(report["changed"], [1])
+        self.assertEqual(report["case_only"], [1])
+
+    def test_a_different_word_is_not_case_only(self):
+        source = [(1, "ACC-1", 10.0)]
+        target = [(1, "ACC-2", 10.0)]
+        report = compare(source, target, column_names=["code", "balance"])
+        self.assertEqual(report["case_only"], [])
+
+    def test_a_padded_value_is_not_case_only(self):
+        source = [(1, "Amal", 10.0)]
+        target = [(1, " Amal ", 10.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual(report["case_only"], [])
+        self.assertEqual(report["whitespace_only"], [1])
+
+    def test_an_unchanged_row_is_not_listed(self):
+        rows = [(1, "ACC-1", 10.0)]
+        report = compare(rows, list(rows), column_names=["code", "balance"])
+        self.assertEqual(report["case_only"], [])
