@@ -14,6 +14,10 @@ with any database driver.
   really one
 - total of a numeric column (for example balances)
 - rows missing in the target, unexpected rows in the target
+- values repeated in a column that must hold one row per value, when
+  `--unique-col` names it: two accounts sharing an account number after a
+  merge leave every row intact on its own, so the row by row comparison cannot
+  see it
 - rows that differ only by upper and lower case, listed under `case_only`:
   upper-casing a code on one side leaves values that read the same and stop
   matching when they are used as a key
