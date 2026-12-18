@@ -132,6 +132,22 @@ def sign_changed(a, b, ignore_indexes=()):
     return False
 
 
+def repeated_values(rows, index):
+    """Values that appear more than once in one column, sorted.
+
+    A column that should be unique, such as an account number or a national
+    id, can hold the same value twice after a migration that merged two
+    sources, and the row by row comparison cannot see it because each row is
+    intact on its own.
+    """
+    seen = {}
+    for row in rows:
+        value = row[index]
+        seen[value] = seen.get(value, 0) + 1
+    return sorted((value for value, count in seen.items() if count > 1),
+                  key=lambda value: str(value))
+
+
 def duplicate_keys(rows):
     seen = set()
     dupes = set()
@@ -315,7 +331,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             required_indexes=None, ignore_indexes=None, column_names=None,
             date_index=None, date_start=None, date_end=None, group_index=None,
             fk_index=None, source_parent_keys=None, target_parent_keys=None,
-            sample_limit=10):
+            sample_limit=10, unique_index=None):
     required_indexes = required_indexes or []
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
@@ -385,6 +401,9 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             name for name in column_names
             if source_empty[name] != target_empty[name]
         ]
+    if unique_index is not None:
+        report["repeated_in_source"] = repeated_values(source_rows, unique_index)
+        report["repeated_in_target"] = repeated_values(target_rows, unique_index)
     if fk_index is not None:
         if source_parent_keys is not None:
             report["orphans_in_source"] = orphan_keys(
@@ -432,6 +451,8 @@ def is_clean(report):
         and not report.get("group_totals_mismatch")
         and not report.get("group_count_mismatch")
         and not report.get("empty_count_mismatch")
+        and not report.get("repeated_in_source")
+        and not report.get("repeated_in_target")
         and not report.get("orphans_in_source")
         and not report.get("orphans_in_target")
         and totals_match(report)
@@ -447,6 +468,10 @@ def problem_count(report):
                   "out_of_range_in_source", "out_of_range_in_target",
                   "orphans_in_source", "orphans_in_target"):
         keys.update(report.get(field, []))
+    for value in report.get("repeated_in_source", []):
+        keys.add(value)
+    for value in report.get("repeated_in_target", []):
+        keys.add(value)
     for field in ("key_shape_in_source", "key_shape_in_target"):
         for written in report.get(field, {}).values():
             keys.update(written)
@@ -519,6 +544,9 @@ def main():
                    help="print how many rows differ in each column")
     p.add_argument("--exceptions-csv",
                    help="write the keys with problems to this CSV file")
+    p.add_argument("--unique-col",
+                   help="column that must hold one row per value, such as an "
+                        "account number; repeated values are reported")
     p.add_argument("--full-lists", action="store_true",
                    help="print every key in a long list instead of the first ten")
     args = p.parse_args()
@@ -564,6 +592,12 @@ def main():
             p.error(f"{args.parent_col} is not one of the compared columns")
         fk_index = 0 if args.parent_col == args.key else 1 + columns.index(args.parent_col)
 
+    unique_index = None
+    if args.unique_col:
+        if args.unique_col not in columns:
+            p.error(f"{args.unique_col} is not one of the compared columns")
+        unique_index = 1 + columns.index(args.unique_col)
+
     date_index = None
     if args.date_col:
         if args.date_col not in columns:
@@ -597,6 +631,7 @@ def main():
             fk_index,
             source_parent_keys,
             target_parent_keys,
+            unique_index=unique_index,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
