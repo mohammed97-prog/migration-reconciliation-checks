@@ -480,3 +480,34 @@ class CaseOnlyTests(unittest.TestCase):
         rows = [(1, "ACC-1", 10.0)]
         report = compare(rows, list(rows), column_names=["code", "balance"])
         self.assertEqual(report["case_only"], [])
+
+
+class UniqueColumnTests(unittest.TestCase):
+    """A column that must hold one row per value is checked on both sides."""
+
+    def test_a_repeated_value_is_reported(self):
+        source = [(1, "ACC-1", 10.0), (2, "ACC-1", 20.0)]
+        target = [(1, "ACC-1", 10.0), (2, "ACC-1", 20.0)]
+        report = compare(source, target, column_names=["account", "balance"],
+                         unique_index=1)
+        self.assertEqual(report["repeated_in_source"], ["ACC-1"])
+        self.assertEqual(report["repeated_in_target"], ["ACC-1"])
+        self.assertFalse(is_clean(report))
+
+    def test_a_unique_column_passes(self):
+        source = [(1, "ACC-1", 10.0), (2, "ACC-2", 20.0)]
+        report = compare(source, list(source), column_names=["account", "balance"],
+                         unique_index=1)
+        self.assertEqual(report["repeated_in_source"], [])
+        self.assertTrue(is_clean(report))
+
+    def test_the_repeated_values_count_as_problem_keys(self):
+        source = [(1, "ACC-1", 10.0), (2, "ACC-1", 20.0)]
+        report = compare(source, list(source), column_names=["account", "balance"],
+                         unique_index=1)
+        self.assertEqual(problem_count(report), 1)
+
+    def test_without_the_option_the_check_is_not_run(self):
+        source = [(1, "ACC-1", 10.0), (2, "ACC-1", 20.0)]
+        report = compare(source, list(source), column_names=["account", "balance"])
+        self.assertNotIn("repeated_in_source", report)
