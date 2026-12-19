@@ -243,6 +243,22 @@ def empty_counts(rows, column_names):
     return counts
 
 
+def difference_size(a, b, ignore_indexes=()):
+    """How big the change on a row is: the largest gap between two numbers.
+
+    A reconciliation is read for what matters first, and a balance that moved
+    by fifty thousand matters more than one that moved by a cent. A row whose
+    only changes are text has no size and sorts last.
+    """
+    size = 0.0
+    for i, (x, y) in enumerate(zip(a, b)):
+        if i in ignore_indexes:
+            continue
+        if is_number(x) and is_number(y):
+            size = max(size, abs(float(x) - float(y)))
+    return size
+
+
 def changed_samples(src, tgt, changed, column_names, limit=10,
                     ignore_indexes=()):
     """The first few changed keys with the columns that differ on each.
@@ -364,8 +380,12 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             rounded.append(key)
 
     report = {
-        "changed_samples": changed_samples(src, tgt, changed, column_names,
-                                           sample_limit, skipped),
+        "changed_samples": changed_samples(
+            src, tgt,
+            sorted(changed,
+                   key=lambda key: (-difference_size(src[key], tgt[key], skipped),
+                                    key)),
+            column_names, sample_limit, skipped),
         "source_count": len(source_rows),
         "target_count": len(target_rows),
         "duplicate_keys_in_source": duplicate_keys(source_rows),
