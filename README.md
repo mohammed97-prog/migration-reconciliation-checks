@@ -31,7 +31,9 @@ with any database driver.
   stored value is different
 - rows whose content differs, compared column by column, with the first ten
   shown key by key and column by column so the reviewer sees the values that
-  moved without opening either database
+  moved without opening either database. The samples come out biggest change
+  first, measured on the numbers, so a balance that moved by fifty thousand is
+  read before one that moved by a cent and a text-only change comes last
 - rows that differ only by rounding, when `--tolerance` is set
 - columns that must not be empty, when `--required-cols` is set, so a null
   account number or holder name does not slip through
