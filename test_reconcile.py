@@ -511,3 +511,26 @@ class UniqueColumnTests(unittest.TestCase):
         source = [(1, "ACC-1", 10.0), (2, "ACC-1", 20.0)]
         report = compare(source, list(source), column_names=["account", "balance"])
         self.assertNotIn("repeated_in_source", report)
+
+
+class DifferenceOrderTests(unittest.TestCase):
+    """The samples show the rows that moved the most first."""
+
+    def test_the_biggest_numeric_change_comes_first(self):
+        source = [(1, "A", 10.0), (2, "B", 20.0), (3, "C", 30.0)]
+        target = [(1, "A", 11.0), (2, "B", 9020.0), (3, "C", 32.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual([s["key"] for s in report["changed_samples"]], [2, 3, 1])
+        self.assertEqual(report["changed"], [1, 2, 3])
+
+    def test_a_text_only_change_sorts_after_a_numeric_one(self):
+        source = [(1, "Amal", 10.0), (2, "Omar", 20.0)]
+        target = [(1, "Amal Ahmed", 10.0), (2, "Omar", 25.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual([s["key"] for s in report["changed_samples"]], [2, 1])
+
+    def test_equal_sizes_keep_the_key_order(self):
+        source = [(1, "A", 10.0), (2, "B", 20.0)]
+        target = [(1, "A", 11.0), (2, "B", 21.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        self.assertEqual([s["key"] for s in report["changed_samples"]], [1, 2])
