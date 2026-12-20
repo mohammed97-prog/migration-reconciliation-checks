@@ -446,6 +446,24 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
     return report
 
 
+def summary_line(report):
+    """One line with the counts a reviewer reads first.
+
+    The full report runs to a field per check; this is the line that says how
+    bad the run is before any of it is read.
+    """
+    changed = len(report.get("changed", []))
+    missing = len(report.get("missing_in_target", []))
+    unexpected = len(report.get("unexpected_in_target", []))
+    duplicated = (len(report.get("duplicate_keys_in_source", []))
+                  + len(report.get("duplicate_keys_in_target", [])))
+    empty = (len(report.get("empty_in_source", []))
+             + len(report.get("empty_in_target", [])))
+    return (f"SUMMARY: {changed} changed, {missing} missing, "
+            f"{unexpected} unexpected, {duplicated} duplicated, {empty} empty, "
+            f"{problem_count(report)} problem keys")
+
+
 def totals_match(report):
     """Totals may drift by the tolerance for each row compared."""
     if "source_total" not in report:
@@ -659,6 +677,8 @@ def main():
     if args.exceptions_csv:
         with open(args.exceptions_csv, "w", encoding="utf-8") as f:
             f.write(exceptions_csv(report))
+
+    print(summary_line(report))
 
     if args.column_report:
         print("column_changes:")
