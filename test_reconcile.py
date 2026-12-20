@@ -2,7 +2,7 @@ import unittest
 
 from reconcile import (changed_samples, compare, duplicate_keys, empty_counts,
                        exceptions_csv, field_line, is_clean, key_shape_issues,
-                       orphan_keys, problem_count)
+                       orphan_keys, problem_count, summary_line)
 
 
 class CompareTests(unittest.TestCase):
@@ -534,3 +534,28 @@ class DifferenceOrderTests(unittest.TestCase):
         target = [(1, "A", 11.0), (2, "B", 21.0)]
         report = compare(source, target, column_names=["holder", "balance"])
         self.assertEqual([s["key"] for s in report["changed_samples"]], [1, 2])
+
+
+class SummaryLineTests(unittest.TestCase):
+    """The one line at the top says how bad the run is."""
+
+    def test_a_clean_run_reads_zero_everywhere(self):
+        rows = [(1, "Amal", 10.0)]
+        report = compare(rows, list(rows), amount_index=2,
+                         column_names=["holder", "balance"])
+        self.assertEqual(summary_line(report),
+                         "SUMMARY: 0 changed, 0 missing, 0 unexpected, "
+                         "0 duplicated, 0 empty, 0 problem keys")
+
+    def test_the_counts_match_the_report(self):
+        source = [(1, "Amal", 10.0), (2, "Omar", 20.0), (3, "Sara", 30.0)]
+        target = [(1, "Amal", 11.0), (4, "Ali", 40.0)]
+        report = compare(source, target, column_names=["holder", "balance"])
+        line = summary_line(report)
+        self.assertIn("1 changed", line)
+        self.assertIn("2 missing", line)
+        self.assertIn("1 unexpected", line)
+        self.assertTrue(line.endswith(f"{problem_count(report)} problem keys"))
+
+    def test_an_empty_report_does_not_raise(self):
+        self.assertTrue(summary_line({}).startswith("SUMMARY: 0 changed"))
