@@ -76,6 +76,11 @@ so a migration that lost four thousand rows gives one readable line,
 `--full-lists` when the whole list is wanted, for example to pipe it into a
 file.
 
+The first line of the run is a summary: how many rows changed, how many are
+missing, how many are unexpected, how many keys are duplicated, how many are
+empty and how many problem keys there are in total, so the size of the job is
+known before the detail is read.
+
 The run prints `problem_keys`, the number of keys with at least one problem.
 Add `--exceptions-csv problems.csv` to write one line per problem key, which
 can be handed to whoever fixes the data.
