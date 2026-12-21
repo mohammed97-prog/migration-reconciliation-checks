@@ -42,6 +42,12 @@ with any database driver.
 - child rows whose parent row is missing, when the `--parent-*` options are
   set, so a row that points at nothing after the migration is caught even
   though the child row itself is intact
+- numbers written in a form a load cannot take, when `--number-col` names the
+  column: `1,200.00`, ` 1200.00` and the like, which hold the right figure and
+  still break a numeric column or land in the column beside it. They are listed
+  per side under `number_format_in_source` and `number_format_in_target` with
+  the value as it is written, because a spreadsheet export is the usual way
+  they get in
 - how many rows are empty in each compared column, on both sides: a migration
   that turns blanks into nulls, or fills nulls with a default, changes those
   counts without changing a single row in the row by row comparison
@@ -103,6 +109,24 @@ number of rows with a null or blank value in each compared column, and lists
 any column where the two sides differ under `empty_count_mismatch`, which fails
 the run. This is how a mapping that quietly replaces an empty value with a zero
 or a default shows up, since the rows themselves compare as equal.
+
+## Numbers written in a form a load cannot take
+
+The row comparison sees a value, not the way it is written: `1,200.00` and
+`1200.00` are different text and the same figure. Pass the amount column and
+the run says which rows are written in a form a numeric column rejects:
+
+```
+python reconcile.py --source-db source.db --target-db target.db \
+    --table accounts --key id --columns holder,balance \
+    --number-col balance
+```
+
+A value is reported when it is a number carrying padding or thousands
+separators in proper groups. Anything else that is not a plain number, such as
+a word in the column, is left to the value comparison rather than reported
+here. The check says where the file will break, not that the migration lost
+anything, so it is reported and does not change the result on its own.
 
 ## Reference check
 
