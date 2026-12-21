@@ -2,7 +2,8 @@ import unittest
 
 from reconcile import (changed_samples, compare, duplicate_keys, empty_counts,
                        exceptions_csv, field_line, is_clean, key_shape_issues,
-                       orphan_keys, problem_count, summary_line)
+                       number_format_issues, orphan_keys, problem_count,
+                       summary_line)
 
 
 class CompareTests(unittest.TestCase):
@@ -559,3 +560,47 @@ class SummaryLineTests(unittest.TestCase):
 
     def test_an_empty_report_does_not_raise(self):
         self.assertTrue(summary_line({}).startswith("SUMMARY: 0 changed"))
+
+
+class NumberFormatTests(unittest.TestCase):
+    def test_a_thousands_separator_is_reported(self):
+        rows = [(1, "1,200.00"), (2, "1200.00")]
+        self.assertEqual(number_format_issues(rows, 1), {1: "1,200.00"})
+
+    def test_padding_is_reported(self):
+        rows = [(1, " 1200.00"), (2, "1200.00 "), (3, "1200.00")]
+        self.assertEqual(number_format_issues(rows, 1),
+                         {1: " 1200.00", 2: "1200.00 "})
+
+    def test_a_plain_number_is_not_reported(self):
+        rows = [(1, "1200.00"), (2, "-45.5"), (3, "0")]
+        self.assertEqual(number_format_issues(rows, 1), {})
+
+    def test_empty_values_are_left_alone(self):
+        rows = [(1, ""), (2, "   "), (3, None)]
+        self.assertEqual(number_format_issues(rows, 1), {})
+
+    def test_text_that_is_not_a_number_is_left_alone(self):
+        rows = [(1, "unknown"), (2, "1,2,3,4"), (3, "1200.00 EGP")]
+        self.assertEqual(number_format_issues(rows, 1), {})
+
+    def test_the_report_carries_both_sides(self):
+        src = [(1, "1,200.00"), (2, "300.00")]
+        tgt = [(1, "1200.00"), (2, " 300.00")]
+        report = compare(src, tgt, number_index=1)
+        self.assertEqual(report["number_format_in_source"], {1: "1,200.00"})
+        self.assertEqual(report["number_format_in_target"], {2: " 300.00"})
+
+    def test_the_check_is_not_run_without_the_column(self):
+        report = compare([(1, "1,200.00")], [(1, "1200.00")])
+        self.assertNotIn("number_format_in_source", report)
+
+    def test_the_format_issue_sits_beside_the_value_difference(self):
+        # The text differs, so the row is changed as well; the format check says
+        # which side is written in a form a numeric load rejects.
+        src = [(1, "1,200.00")]
+        tgt = [(1, "1200.00")]
+        report = compare(src, tgt, number_index=1)
+        self.assertEqual(report["changed"], [1])
+        self.assertEqual(report["number_format_in_source"], {1: "1,200.00"})
+        self.assertEqual(report["number_format_in_target"], {})
