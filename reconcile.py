@@ -6,6 +6,7 @@ on either side, rows that changed and rows that only differ by rounding.
 Columns that change on their own can be left out of the row comparison.
 """
 import argparse
+import re
 import sqlite3
 import sys
 
@@ -243,6 +244,40 @@ def empty_counts(rows, column_names):
     return counts
 
 
+PLAIN_NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
+SEPARATED_NUMBER = re.compile(r"^-?\d{1,3}(,\d{3})+(\.\d+)?$")
+
+
+def number_format_issues(rows, index):
+    """Keys whose number is written in a form a load cannot take.
+
+    A value such as '1,200.00' or ' 1200' holds the right figure and still
+    breaks the target: a numeric column rejects it, or the text lands in the
+    column beside the number. These rows compare equal as numbers, so the value
+    check says nothing about them, and the file is still wrong.
+
+    A value is plain when it is a decimal number with an optional minus sign and
+    nothing else. It is an issue when it is a number carrying padding, which is
+    what a spreadsheet writes, or a number with thousands separators in proper
+    groups. Anything else is not a number written wrongly and is left to the
+    value check.
+    """
+    issues = {}
+    for row in rows:
+        value = row[index]
+        if value is None:
+            continue
+        text = str(value)
+        if text.strip() == "":
+            continue
+        if PLAIN_NUMBER.match(text):
+            continue
+        body = text.strip()
+        if PLAIN_NUMBER.match(body) or SEPARATED_NUMBER.match(body):
+            issues[row[0]] = text
+    return issues
+
+
 def difference_size(a, b, ignore_indexes=()):
     """How big the change on a row is: the largest gap between two numbers.
 
@@ -347,7 +382,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             required_indexes=None, ignore_indexes=None, column_names=None,
             date_index=None, date_start=None, date_end=None, group_index=None,
             fk_index=None, source_parent_keys=None, target_parent_keys=None,
-            sample_limit=10, unique_index=None):
+            sample_limit=10, unique_index=None, number_index=None):
     required_indexes = required_indexes or []
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
@@ -431,6 +466,11 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if number_index is not None:
+        report["number_format_in_source"] = number_format_issues(
+            source_rows, number_index)
+        report["number_format_in_target"] = number_format_issues(
+            target_rows, number_index)
     if group_index is not None and amount_index is not None:
         totals = group_totals(source_rows, target_rows, group_index, amount_index)
         report["group_totals"] = totals
@@ -585,6 +625,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--number-col",
+                   help="column that must hold a plain decimal number, such as "
+                        "an amount; values with separators or padding are reported")
     p.add_argument("--full-lists", action="store_true",
                    help="print every key in a long list instead of the first ten")
     args = p.parse_args()
@@ -636,6 +679,12 @@ def main():
             p.error(f"{args.unique_col} is not one of the compared columns")
         unique_index = 1 + columns.index(args.unique_col)
 
+    number_index = None
+    if args.number_col:
+        if args.number_col not in columns:
+            p.error(f"{args.number_col} is not one of the compared columns")
+        number_index = 1 + columns.index(args.number_col)
+
     date_index = None
     if args.date_col:
         if args.date_col not in columns:
@@ -670,6 +719,7 @@ def main():
             source_parent_keys,
             target_parent_keys,
             unique_index=unique_index,
+            number_index=number_index,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
@@ -701,6 +751,18 @@ def main():
     if report.get("sign_changed"):
         print("sign_changed:", report["sign_changed"],
               "- rows where a number changed sign between source and target")
+    if "number_format_in_source" in report:
+        for side in ("source", "target"):
+            issues = report[f"number_format_in_{side}"]
+            if not issues:
+                continue
+            print(f"number_format_in_{side}: {len(issues)} rows", end="")
+            print(" - numbers written with separators or padding, which a load "
+                  "into a numeric column rejects")
+            for key, text in list(issues.items())[:10]:
+                print(f"  {key}: {text!r}")
+            if len(issues) > 10 and not args.full_lists:
+                print(f"  ... {len(issues) - 10} more")
     if report.get("empty_count_mismatch"):
         print("empty_count_mismatch:")
         for name in report["empty_count_mismatch"]:
@@ -714,7 +776,8 @@ def main():
                   f"difference {diff:.2f}{mark}")
     for name, value in report.items():
         if name in ("column_changes", "group_totals", "changed_samples",
-                    "whitespace_only", "sign_changed", "case_only"):
+                    "whitespace_only", "sign_changed", "case_only",
+                    "number_format_in_source", "number_format_in_target"):
             continue
         if args.full_lists:
             print(f"{name}: {value}")
