@@ -278,6 +278,28 @@ def number_format_issues(rows, index):
     return issues
 
 
+def duplicate_row_keys(rows, ignore_indexes=()):
+    """Keys whose compared values repeat another key's values.
+
+    A load that ran twice, or a file appended to itself, leaves two rows with
+    different keys and the same content. Nothing in the row by row comparison
+    can see it: each key is present on both sides and each row matches its
+    counterpart. The figures that matter, such as a balance or a count, are
+    then doubled, which is what this check is for.
+    """
+    skipped = set(i - 1 for i in ignore_indexes)
+    first_seen = {}
+    repeated = {}
+    for row in rows:
+        values = tuple(v for i, v in enumerate(row[1:]) if i not in skipped)
+        key = row[0]
+        if values in first_seen:
+            repeated[key] = first_seen[values]
+        else:
+            first_seen[values] = key
+    return repeated
+
+
 def difference_size(a, b, ignore_indexes=()):
     """How big the change on a row is: the largest gap between two numbers.
 
@@ -382,7 +404,8 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             required_indexes=None, ignore_indexes=None, column_names=None,
             date_index=None, date_start=None, date_end=None, group_index=None,
             fk_index=None, source_parent_keys=None, target_parent_keys=None,
-            sample_limit=10, unique_index=None, number_index=None):
+            sample_limit=10, unique_index=None, number_index=None,
+            duplicate_rows=False):
     required_indexes = required_indexes or []
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
@@ -466,6 +489,11 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if duplicate_rows:
+        report["duplicate_rows_in_source"] = duplicate_row_keys(
+            source_rows, ignore_indexes)
+        report["duplicate_rows_in_target"] = duplicate_row_keys(
+            target_rows, ignore_indexes)
     if number_index is not None:
         report["number_format_in_source"] = number_format_issues(
             source_rows, number_index)
@@ -527,6 +555,8 @@ def is_clean(report):
         and not report.get("out_of_range_in_source")
         and not report.get("out_of_range_in_target")
         and not report.get("group_totals_mismatch")
+        and not report.get("duplicate_rows_in_source")
+        and not report.get("duplicate_rows_in_target")
         and not report.get("group_count_mismatch")
         and not report.get("empty_count_mismatch")
         and not report.get("repeated_in_source")
@@ -553,6 +583,8 @@ def problem_count(report):
     for field in ("key_shape_in_source", "key_shape_in_target"):
         for written in report.get(field, {}).values():
             keys.update(written)
+    for field in ("duplicate_rows_in_source", "duplicate_rows_in_target"):
+        keys.update(report.get(field, {}))
     return len(keys)
 
 
@@ -625,6 +657,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--duplicate-rows", action="store_true",
+                   help="report rows whose compared values repeat another key's "
+                        "values, which is what a load run twice leaves behind")
     p.add_argument("--number-col",
                    help="column that must hold a plain decimal number, such as "
                         "an amount; values with separators or padding are reported")
@@ -720,6 +755,7 @@ def main():
             target_parent_keys,
             unique_index=unique_index,
             number_index=number_index,
+            duplicate_rows=args.duplicate_rows,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
@@ -751,6 +787,17 @@ def main():
     if report.get("sign_changed"):
         print("sign_changed:", report["sign_changed"],
               "- rows where a number changed sign between source and target")
+    if "duplicate_rows_in_source" in report:
+        for side in ("source", "target"):
+            repeats = report[f"duplicate_rows_in_{side}"]
+            if not repeats:
+                continue
+            print(f"duplicate_rows_in_{side}: {len(repeats)} keys - rows whose "
+                  "compared values repeat another key's values")
+            for key, first in list(repeats.items())[:10]:
+                print(f"  {key}: same values as {first}")
+            if len(repeats) > 10 and not args.full_lists:
+                print(f"  ... {len(repeats) - 10} more")
     if "number_format_in_source" in report:
         for side in ("source", "target"):
             issues = report[f"number_format_in_{side}"]
@@ -777,7 +824,8 @@ def main():
     for name, value in report.items():
         if name in ("column_changes", "group_totals", "changed_samples",
                     "whitespace_only", "sign_changed", "case_only",
-                    "number_format_in_source", "number_format_in_target"):
+                    "number_format_in_source", "number_format_in_target",
+                    "duplicate_rows_in_source", "duplicate_rows_in_target"):
             continue
         if args.full_lists:
             print(f"{name}: {value}")
