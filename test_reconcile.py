@@ -1,6 +1,7 @@
 import unittest
 
-from reconcile import (changed_samples, compare, duplicate_keys, empty_counts,
+from reconcile import (changed_samples, compare, duplicate_keys,
+                       duplicate_row_keys, empty_counts,
                        exceptions_csv, field_line, is_clean, key_shape_issues,
                        number_format_issues, orphan_keys, problem_count,
                        summary_line)
@@ -604,3 +605,34 @@ class NumberFormatTests(unittest.TestCase):
         self.assertEqual(report["changed"], [1])
         self.assertEqual(report["number_format_in_source"], {1: "1,200.00"})
         self.assertEqual(report["number_format_in_target"], {})
+
+
+class DuplicateRowTests(unittest.TestCase):
+    def test_rows_with_the_same_values_under_other_keys_are_reported(self):
+        rows = [(1, "Amal", 10.0), (2, "Amal", 10.0), (3, "Omar", 20.0)]
+        self.assertEqual(duplicate_row_keys(rows), {2: 1})
+
+    def test_rows_that_differ_are_not_reported(self):
+        rows = [(1, "Amal", 10.0), (2, "Amal", 11.0)]
+        self.assertEqual(duplicate_row_keys(rows), {})
+
+    def test_an_ignored_column_does_not_make_a_row_different(self):
+        rows = [(1, "Amal", "2026-11-01 10:00"), (2, "Amal", "2026-11-01 10:05")]
+        # The timestamp sits at position 2 of the full row, and the ignored
+        # indexes are full row positions, the same ones compare takes.
+        self.assertEqual(duplicate_row_keys(rows, (2,)), {2: 1})
+        self.assertEqual(duplicate_row_keys(rows), {})
+
+    def test_the_check_only_runs_when_asked_for(self):
+        report = compare([(1, "a"), (2, "a")], [(1, "a"), (2, "a")])
+        self.assertNotIn("duplicate_rows_in_source", report)
+
+    def test_a_repeated_row_fails_the_run_when_asked_for(self):
+        src = [(1, "a", 10.0), (2, "a", 10.0)]
+        tgt = [(1, "a", 10.0), (2, "a", 10.0)]
+        report = compare(src, tgt, duplicate_rows=True)
+        self.assertEqual(report["duplicate_rows_in_source"], {2: 1})
+        self.assertEqual(report["duplicate_rows_in_target"], {2: 1})
+        self.assertFalse(is_clean(report))
+        # Key 2 is the problem on both sides, and a key counts once.
+        self.assertEqual(problem_count(report), 1)
