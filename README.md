@@ -42,6 +42,10 @@ with any database driver.
 - child rows whose parent row is missing, when the `--parent-*` options are
   set, so a row that points at nothing after the migration is caught even
   though the child row itself is intact
+- rows whose compared values repeat another key's values, when
+  `--duplicate-rows` is set: a load that ran twice leaves every key present on
+  both sides with every row matching its counterpart, and the figures that
+  matter doubled, which the row by row comparison cannot see
 - numbers written in a form a load cannot take, when `--number-col` names the
   column: `1,200.00`, ` 1200.00` and the like, which hold the right figure and
   still break a numeric column or land in the column beside it. They are listed
@@ -109,6 +113,24 @@ number of rows with a null or blank value in each compared column, and lists
 any column where the two sides differ under `empty_count_mismatch`, which fails
 the run. This is how a mapping that quietly replaces an empty value with a zero
 or a default shows up, since the rows themselves compare as equal.
+
+## A load that ran twice
+
+A second run of the same load does not change any row the comparison looks at:
+each key is still there, each row still matches its counterpart on the other
+side. What changes is how many rows hold the same figures, which doubles a
+balance or a count without a single row looking wrong. Ask for the check and
+the run lists the keys whose values repeat another key's values, with the key
+that held them first:
+
+```
+python reconcile.py --source-db source.db --target-db target.db \
+    --table accounts --key id --columns holder,balance --duplicate-rows
+```
+
+Columns left out with `--ignore-cols` are left out of this check too, so a row
+that only repeats a timestamp is not reported. A repeated row fails the run and
+appears in the exceptions CSV.
 
 ## Numbers written in a form a load cannot take
 
