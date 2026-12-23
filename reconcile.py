@@ -300,6 +300,32 @@ def duplicate_row_keys(rows, ignore_indexes=()):
     return repeated
 
 
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}([ T].*)?$")
+
+
+def date_shape_issues(rows, index):
+    """Keys whose date is not written as an ISO date.
+
+    A window check compares dates as text, so a column holding 01/11/2026
+    instead of 2026-11-01 sorts and filters wrongly: the row can be inside the
+    window and still be reported as outside it, or the other way round. The
+    value is reported here rather than left to the window check, which would
+    blame the data for the format.
+    """
+    issues = {}
+    for row in rows:
+        value = row[index]
+        if value is None:
+            continue
+        text = str(value)
+        if text.strip() == "":
+            continue
+        if ISO_DATE.match(text.strip()):
+            continue
+        issues[row[0]] = text
+    return issues
+
+
 def difference_size(a, b, ignore_indexes=()):
     """How big the change on a row is: the largest gap between two numbers.
 
@@ -466,6 +492,10 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         report["source_total"] = round(sum(r[amount_index] for r in source_rows), 2)
         report["target_total"] = round(sum(r[amount_index] for r in target_rows), 2)
     if date_index is not None:
+        report["date_shape_in_source"] = date_shape_issues(
+            source_rows, date_index)
+        report["date_shape_in_target"] = date_shape_issues(
+            target_rows, date_index)
         report["out_of_range_in_source"] = out_of_range_keys(
             source_rows, date_index, date_start, date_end)
         report["out_of_range_in_target"] = out_of_range_keys(
@@ -552,6 +582,8 @@ def is_clean(report):
         and not report["changed"]
         and not report["empty_in_source"]
         and not report["empty_in_target"]
+        and not report.get("date_shape_in_source")
+        and not report.get("date_shape_in_target")
         and not report.get("out_of_range_in_source")
         and not report.get("out_of_range_in_target")
         and not report.get("group_totals_mismatch")
@@ -574,7 +606,8 @@ def problem_count(report):
                   "missing_in_target", "unexpected_in_target", "changed",
                   "empty_in_source", "empty_in_target",
                   "out_of_range_in_source", "out_of_range_in_target",
-                  "orphans_in_source", "orphans_in_target"):
+                  "orphans_in_source", "orphans_in_target",
+                  "date_shape_in_source", "date_shape_in_target"):
         keys.update(report.get(field, []))
     for value in report.get("repeated_in_source", []):
         keys.add(value)
