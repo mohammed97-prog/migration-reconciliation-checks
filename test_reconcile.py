@@ -1,7 +1,7 @@
 import unittest
 
 from reconcile import (changed_samples, compare, duplicate_keys,
-                       duplicate_row_keys, empty_counts,
+                       date_shape_issues, duplicate_row_keys, empty_counts,
                        exceptions_csv, field_line, is_clean, key_shape_issues,
                        number_format_issues, orphan_keys, problem_count,
                        summary_line)
@@ -636,3 +636,26 @@ class DuplicateRowTests(unittest.TestCase):
         self.assertFalse(is_clean(report))
         # Key 2 is the problem on both sides, and a key counts once.
         self.assertEqual(problem_count(report), 1)
+
+
+class DateShapeTests(unittest.TestCase):
+    def test_an_iso_date_is_not_reported(self):
+        rows = [(1, "2026-11-01"), (2, "2026-11-01 10:15:00")]
+        self.assertEqual(date_shape_issues(rows, 1), {})
+
+    def test_a_slashed_date_is_reported(self):
+        rows = [(1, "01/11/2026"), (2, "2026-11-01")]
+        self.assertEqual(date_shape_issues(rows, 1), {1: "01/11/2026"})
+
+    def test_an_empty_date_is_left_alone(self):
+        rows = [(1, ""), (2, None), (3, "   ")]
+        self.assertEqual(date_shape_issues(rows, 1), {})
+
+    def test_the_report_carries_both_sides_and_fails_the_run(self):
+        src = [(1, "01/11/2026")]
+        tgt = [(1, "2026-11-01")]
+        report = compare(src, tgt, date_index=1,
+                         date_start="2026-11-01", date_end="2026-11-30")
+        self.assertEqual(report["date_shape_in_source"], {1: "01/11/2026"})
+        self.assertEqual(report["date_shape_in_target"], {})
+        self.assertFalse(is_clean(report))
