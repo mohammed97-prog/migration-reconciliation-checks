@@ -29,6 +29,9 @@ with any database driver.
   side only, leaves values that read the same on a report and stop matching
   when they are used as a key. The row still counts as changed, because the
   stored value is different
+- dates that are not written as ISO dates, whenever `--date-col` is set:
+  `01/11/2026` sorts and filters wrongly against a window that compares text,
+  so the row can be inside the window and still be reported as outside it
 - rows whose content differs, compared column by column, with the first ten
   shown key by key and column by column so the reviewer sees the values that
   moved without opening either database. The samples come out biggest change
