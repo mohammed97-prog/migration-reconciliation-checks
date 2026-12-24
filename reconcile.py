@@ -690,6 +690,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--sample-limit", type=int, default=10,
+                   help="how many changed rows to show in changed_samples "
+                        "(default 10)")
     p.add_argument("--duplicate-rows", action="store_true",
                    help="report rows whose compared values repeat another key's "
                         "values, which is what a load run twice leaves behind")
@@ -787,6 +790,7 @@ def main():
             source_parent_keys,
             target_parent_keys,
             unique_index=unique_index,
+            sample_limit=args.sample_limit,
             number_index=number_index,
             duplicate_rows=args.duplicate_rows,
         )
