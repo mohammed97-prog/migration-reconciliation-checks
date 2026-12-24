@@ -659,3 +659,17 @@ class DateShapeTests(unittest.TestCase):
         self.assertEqual(report["date_shape_in_source"], {1: "01/11/2026"})
         self.assertEqual(report["date_shape_in_target"], {})
         self.assertFalse(is_clean(report))
+
+
+class SampleLimitTests(unittest.TestCase):
+    def test_the_default_shows_ten_samples(self):
+        src = [(i, "a", float(i)) for i in range(1, 16)]
+        tgt = [(i, "a", float(i) + 1) for i in range(1, 16)]
+        report = compare(src, tgt, amount_index=2)
+        self.assertEqual(len(report["changed_samples"]), 10)
+
+    def test_the_limit_is_honoured(self):
+        src = [(i, "a", float(i)) for i in range(1, 16)]
+        tgt = [(i, "a", float(i) + 1) for i in range(1, 16)]
+        report = compare(src, tgt, amount_index=2, sample_limit=3)
+        self.assertEqual(len(report["changed_samples"]), 3)
