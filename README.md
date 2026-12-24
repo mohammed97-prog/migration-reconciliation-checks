@@ -37,6 +37,8 @@ with any database driver.
   moved without opening either database. The samples come out biggest change
   first, measured on the numbers, so a balance that moved by fifty thousand is
   read before one that moved by a cent and a text-only change comes last
+- how many changed rows are shown, when `--sample-limit` is set: the first ten
+  are the default, and a reviewer chasing a mapping wants more or fewer
 - rows that differ only by rounding, when `--tolerance` is set
 - columns that must not be empty, when `--required-cols` is set, so a null
   account number or holder name does not slip through
