@@ -690,6 +690,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--summary-only", action="store_true",
+                   help="print the summary line and the result only, for a log "
+                        "or a CI job that reads one line")
     p.add_argument("--sample-limit", type=int, default=10,
                    help="how many changed rows to show in changed_samples "
                         "(default 10)")
@@ -802,6 +805,11 @@ def main():
             f.write(exceptions_csv(report))
 
     print(summary_line(report))
+
+    if args.summary_only:
+        ok = is_clean(report)
+        print("RESULT:", "OK" if ok else "MISMATCH")
+        return 0 if ok else 1
 
     if args.column_report:
         print("column_changes:")
