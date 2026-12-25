@@ -91,6 +91,10 @@ so a migration that lost four thousand rows gives one readable line,
 `--full-lists` when the whole list is wanted, for example to pipe it into a
 file.
 
+Add `--summary-only` to print that summary line and the result and nothing
+else, for a log or a CI job that reads one line. The exceptions CSV is still
+written when it is asked for.
+
 The first line of the run is a summary: how many rows changed, how many are
 missing, how many are unexpected, how many keys are duplicated, how many are
 empty and how many problem keys there are in total, so the size of the job is
