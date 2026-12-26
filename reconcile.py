@@ -278,6 +278,26 @@ def number_format_issues(rows, index):
     return issues
 
 
+def without_empty_rows(rows, ignore_indexes=()):
+    """The rows that hold something, and the keys of those that hold nothing.
+
+    A migration that loads a file with trailing blank lines, or a source that
+    pads a table with empty rows, adds rows with a key and no values. They are
+    not wrong on either side, they just should not be there, and they inflate
+    the row count that is the first thing the report says.
+    """
+    skipped = set(i - 1 for i in ignore_indexes)
+    kept = []
+    dropped = []
+    for row in rows:
+        values = [value for i, value in enumerate(row[1:]) if i not in skipped]
+        if all(is_empty(value) for value in values):
+            dropped.append(row[0])
+        else:
+            kept.append(row)
+    return kept, dropped
+
+
 def duplicate_row_keys(rows, ignore_indexes=()):
     """Keys whose compared values repeat another key's values.
 
@@ -431,8 +451,15 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             date_index=None, date_start=None, date_end=None, group_index=None,
             fk_index=None, source_parent_keys=None, target_parent_keys=None,
             sample_limit=10, unique_index=None, number_index=None,
-            duplicate_rows=False):
+            duplicate_rows=False, ignore_empty_rows=False):
     required_indexes = required_indexes or []
+    empty_rows_in_source = []
+    empty_rows_in_target = []
+    if ignore_empty_rows:
+        source_rows, empty_rows_in_source = without_empty_rows(
+            source_rows, ignore_indexes or ())
+        target_rows, empty_rows_in_target = without_empty_rows(
+            target_rows, ignore_indexes or ())
     # Positions in the full row, key at 0, the same as required_indexes
     ignore_indexes = ignore_indexes or ()
     src = {r[0]: r[1:] for r in source_rows}
@@ -519,6 +546,9 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if ignore_empty_rows:
+        report["empty_rows_in_source"] = empty_rows_in_source
+        report["empty_rows_in_target"] = empty_rows_in_target
     if duplicate_rows:
         report["duplicate_rows_in_source"] = duplicate_row_keys(
             source_rows, ignore_indexes)
@@ -690,6 +720,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--ignore-empty-rows", action="store_true",
+                   help="leave out rows whose compared values are all empty, "
+                        "which a padded source or a file with blank lines leaves")
     p.add_argument("--summary-only", action="store_true",
                    help="print the summary line and the result only, for a log "
                         "or a CI job that reads one line")
@@ -796,6 +829,7 @@ def main():
             sample_limit=args.sample_limit,
             number_index=number_index,
             duplicate_rows=args.duplicate_rows,
+            ignore_empty_rows=args.ignore_empty_rows,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
