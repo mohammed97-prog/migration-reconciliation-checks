@@ -37,6 +37,10 @@ with any database driver.
   moved without opening either database. The samples come out biggest change
   first, measured on the numbers, so a balance that moved by fifty thousand is
   read before one that moved by a cent and a text-only change comes last
+- rows that hold nothing, when `--ignore-empty-rows` is set: a padded source or
+  a file with blank lines leaves rows with a key and no values, which inflate
+  the row count without being wrong on either side. The keys are listed under
+  `empty_rows_in_source` and `empty_rows_in_target`
 - how many changed rows are shown, when `--sample-limit` is set: the first ten
   are the default, and a reviewer chasing a mapping wants more or fewer
 - rows that differ only by rounding, when `--tolerance` is set
