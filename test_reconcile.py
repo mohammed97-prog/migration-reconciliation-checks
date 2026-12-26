@@ -2,6 +2,7 @@ import unittest
 
 from reconcile import (changed_samples, compare, duplicate_keys,
                        date_shape_issues, duplicate_row_keys, empty_counts,
+                       without_empty_rows,
                        exceptions_csv, field_line, is_clean, key_shape_issues,
                        number_format_issues, orphan_keys, problem_count,
                        summary_line)
@@ -673,3 +674,33 @@ class SampleLimitTests(unittest.TestCase):
         tgt = [(i, "a", float(i) + 1) for i in range(1, 16)]
         report = compare(src, tgt, amount_index=2, sample_limit=3)
         self.assertEqual(len(report["changed_samples"]), 3)
+
+
+class EmptyRowTests(unittest.TestCase):
+    def test_a_row_with_nothing_in_it_is_dropped(self):
+        rows = [(1, "Amal", 10.0), (2, "", None), (3, "Omar", 20.0)]
+        kept, dropped = without_empty_rows(rows)
+        self.assertEqual([row[0] for row in kept], [1, 3])
+        self.assertEqual(dropped, [2])
+
+    def test_a_row_with_one_value_is_kept(self):
+        rows = [(1, "", 10.0)]
+        kept, dropped = without_empty_rows(rows)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(dropped, [])
+
+    def test_the_dropped_keys_are_reported_and_the_counts_shrink(self):
+        src = [(1, "a", 10.0), (2, "", None)]
+        tgt = [(1, "a", 10.0), (2, "", None)]
+        report = compare(src, tgt, ignore_empty_rows=True)
+        self.assertEqual(report["source_count"], 1)
+        self.assertEqual(report["target_count"], 1)
+        self.assertEqual(report["empty_rows_in_source"], [2])
+        self.assertEqual(report["empty_rows_in_target"], [2])
+        self.assertTrue(is_clean(report))
+
+    def test_without_the_flag_the_row_stays(self):
+        src = [(1, "a", 10.0), (2, "", None)]
+        report = compare(src, list(src))
+        self.assertEqual(report["source_count"], 2)
+        self.assertNotIn("empty_rows_in_source", report)
