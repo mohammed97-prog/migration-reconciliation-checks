@@ -40,7 +40,8 @@ with any database driver.
 - rows that hold nothing, when `--ignore-empty-rows` is set: a padded source or
   a file with blank lines leaves rows with a key and no values, which inflate
   the row count without being wrong on either side. The keys are listed under
-  `empty_rows_in_source` and `empty_rows_in_target`
+  `empty_rows_in_source` and `empty_rows_in_target`, and the summary line says
+  how many rows were left out
 - how many changed rows are shown, when `--sample-limit` is set: the first ten
   are the default, and a reviewer chasing a mapping wants more or fewer
 - rows that differ only by rounding, when `--tolerance` is set
