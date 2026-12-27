@@ -587,9 +587,14 @@ def summary_line(report):
                   + len(report.get("duplicate_keys_in_target", [])))
     empty = (len(report.get("empty_in_source", []))
              + len(report.get("empty_in_target", [])))
-    return (f"SUMMARY: {changed} changed, {missing} missing, "
+    line = (f"SUMMARY: {changed} changed, {missing} missing, "
             f"{unexpected} unexpected, {duplicated} duplicated, {empty} empty, "
             f"{problem_count(report)} problem keys")
+    left_out = (len(report.get("empty_rows_in_source", []))
+                + len(report.get("empty_rows_in_target", [])))
+    if left_out:
+        line += f" ({left_out} empty rows left out)"
+    return line
 
 
 def totals_match(report):
