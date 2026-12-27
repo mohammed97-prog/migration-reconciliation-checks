@@ -704,3 +704,16 @@ class EmptyRowTests(unittest.TestCase):
         report = compare(src, list(src))
         self.assertEqual(report["source_count"], 2)
         self.assertNotIn("empty_rows_in_source", report)
+
+
+class SummaryEmptyRowTests(unittest.TestCase):
+    def test_the_summary_says_how_many_rows_were_left_out(self):
+        src = [(1, "a", 10.0), (2, "", None)]
+        report = compare(src, list(src), ignore_empty_rows=True)
+        line = summary_line(report)
+        self.assertIn("(2 empty rows left out)", line)
+
+    def test_without_the_flag_the_summary_is_unchanged(self):
+        src = [(1, "a", 10.0)]
+        line = summary_line(compare(src, list(src)))
+        self.assertNotIn("left out", line)
