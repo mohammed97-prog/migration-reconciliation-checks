@@ -717,3 +717,23 @@ class SummaryEmptyRowTests(unittest.TestCase):
         src = [(1, "a", 10.0)]
         line = summary_line(compare(src, list(src)))
         self.assertNotIn("left out", line)
+
+
+class RequireColumnsFlagTests(unittest.TestCase):
+    def test_a_column_the_run_compares_is_not_missing(self):
+        src = [(1, "a", 10.0)]
+        report = compare(src, list(src), column_names=["name", "amount"],
+                         require_cols="name,amount")
+        self.assertEqual(report["missing_columns"], [])
+
+    def test_a_required_column_that_is_not_compared_is_reported(self):
+        src = [(1, "a", 10.0)]
+        report = compare(src, list(src), column_names=["name"],
+                         require_cols="name,amount")
+        self.assertEqual(report["missing_columns"], ["amount"])
+        self.assertIn("1 required columns missing: amount", summary_line(report))
+
+    def test_without_the_flag_nothing_is_checked(self):
+        src = [(1, "a", 10.0)]
+        report = compare(src, list(src), column_names=["name"])
+        self.assertNotIn("missing_columns", report)
