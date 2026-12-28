@@ -451,7 +451,8 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             date_index=None, date_start=None, date_end=None, group_index=None,
             fk_index=None, source_parent_keys=None, target_parent_keys=None,
             sample_limit=10, unique_index=None, number_index=None,
-            duplicate_rows=False, ignore_empty_rows=False):
+            duplicate_rows=False, ignore_empty_rows=False,
+            require_cols=None):
     required_indexes = required_indexes or []
     empty_rows_in_source = []
     empty_rows_in_target = []
@@ -546,6 +547,10 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if require_cols:
+        wanted = [name.strip() for name in require_cols.split(",") if name.strip()]
+        known = list(column_names or [])
+        report["missing_columns"] = [n for n in wanted if n not in known]
     if ignore_empty_rows:
         report["empty_rows_in_source"] = empty_rows_in_source
         report["empty_rows_in_target"] = empty_rows_in_target
@@ -590,6 +595,10 @@ def summary_line(report):
     line = (f"SUMMARY: {changed} changed, {missing} missing, "
             f"{unexpected} unexpected, {duplicated} duplicated, {empty} empty, "
             f"{problem_count(report)} problem keys")
+    missing_cols = report.get("missing_columns") or []
+    if missing_cols:
+        line += f" ({len(missing_cols)} required columns missing: "
+        line += ", ".join(missing_cols) + ")"
     left_out = (len(report.get("empty_rows_in_source", []))
                 + len(report.get("empty_rows_in_target", [])))
     if left_out:
@@ -725,6 +734,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--require-cols", default=None,
+                   help="comma separated column names that must be present on "
+                        "both sides, for a load that silently drops a column")
     p.add_argument("--ignore-empty-rows", action="store_true",
                    help="leave out rows whose compared values are all empty, "
                         "which a padded source or a file with blank lines leaves")
@@ -835,6 +847,7 @@ def main():
             number_index=number_index,
             duplicate_rows=args.duplicate_rows,
             ignore_empty_rows=args.ignore_empty_rows,
+            require_cols=args.require_cols,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
