@@ -37,6 +37,9 @@ with any database driver.
   moved without opening either database. The samples come out biggest change
   first, measured on the numbers, so a balance that moved by fifty thousand is
   read before one that moved by a cent and a text-only change comes last
+- columns that must be there, when `--require-cols` names them: a name that is
+  not among the compared columns is reported under `missing_columns` and on the
+  summary line, for a load that silently drops a column
 - rows that hold nothing, when `--ignore-empty-rows` is set: a padded source or
   a file with blank lines leaves rows with a key and no values, which inflate
   the row count without being wrong on either side. The keys are listed under
