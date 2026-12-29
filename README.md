@@ -37,6 +37,8 @@ with any database driver.
   moved without opening either database. The samples come out biggest change
   first, measured on the numbers, so a balance that moved by fifty thousand is
   read before one that moved by a cent and a text-only change comes last
+- a floor on the target row count, when `--min-rows` is set: a load that
+  stopped halfway is reported as `row_shortfall` and on the summary line
 - columns that must be there, when `--require-cols` names them: a name that is
   not among the compared columns is reported under `missing_columns` and on the
   summary line, for a load that silently drops a column
