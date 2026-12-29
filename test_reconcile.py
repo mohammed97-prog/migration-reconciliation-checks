@@ -737,3 +737,22 @@ class RequireColumnsFlagTests(unittest.TestCase):
         src = [(1, "a", 10.0)]
         report = compare(src, list(src), column_names=["name"])
         self.assertNotIn("missing_columns", report)
+
+
+class MinRowsFlagTests(unittest.TestCase):
+    def test_a_target_with_enough_rows_is_not_short(self):
+        src = [(1, "a", 10.0), (2, "b", 20.0)]
+        report = compare(src, list(src), min_rows=2)
+        self.assertEqual(report["row_shortfall"], 0)
+        self.assertNotIn("rows short", summary_line(report))
+
+    def test_a_target_under_the_minimum_is_reported(self):
+        src = [(1, "a", 10.0)]
+        report = compare(src, list(src), min_rows=5)
+        self.assertEqual(report["row_shortfall"], 4)
+        self.assertIn("4 rows short of the 5 expected", summary_line(report))
+
+    def test_without_the_flag_nothing_is_checked(self):
+        src = [(1, "a", 10.0)]
+        report = compare(src, list(src))
+        self.assertNotIn("row_shortfall", report)
