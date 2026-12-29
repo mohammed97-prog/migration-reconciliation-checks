@@ -452,7 +452,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             fk_index=None, source_parent_keys=None, target_parent_keys=None,
             sample_limit=10, unique_index=None, number_index=None,
             duplicate_rows=False, ignore_empty_rows=False,
-            require_cols=None):
+            require_cols=None, min_rows=None):
     required_indexes = required_indexes or []
     empty_rows_in_source = []
     empty_rows_in_target = []
@@ -547,6 +547,9 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if min_rows:
+        report["min_rows"] = min_rows
+        report["row_shortfall"] = max(0, min_rows - report["target_count"])
     if require_cols:
         wanted = [name.strip() for name in require_cols.split(",") if name.strip()]
         known = list(column_names or [])
@@ -595,6 +598,9 @@ def summary_line(report):
     line = (f"SUMMARY: {changed} changed, {missing} missing, "
             f"{unexpected} unexpected, {duplicated} duplicated, {empty} empty, "
             f"{problem_count(report)} problem keys")
+    short = report.get("row_shortfall") or 0
+    if short:
+        line += f" ({short} rows short of the {report['min_rows']} expected)"
     missing_cols = report.get("missing_columns") or []
     if missing_cols:
         line += f" ({len(missing_cols)} required columns missing: "
@@ -734,6 +740,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--min-rows", type=int, default=None,
+                   help="the fewest rows the target must hold, for a load that "
+                        "stopped halfway")
     p.add_argument("--require-cols", default=None,
                    help="comma separated column names that must be present on "
                         "both sides, for a load that silently drops a column")
@@ -848,6 +857,7 @@ def main():
             duplicate_rows=args.duplicate_rows,
             ignore_empty_rows=args.ignore_empty_rows,
             require_cols=args.require_cols,
+            min_rows=args.min_rows,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
