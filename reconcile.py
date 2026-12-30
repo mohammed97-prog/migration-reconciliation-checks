@@ -452,7 +452,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             fk_index=None, source_parent_keys=None, target_parent_keys=None,
             sample_limit=10, unique_index=None, number_index=None,
             duplicate_rows=False, ignore_empty_rows=False,
-            require_cols=None, min_rows=None):
+            require_cols=None, min_rows=None, max_changed=None):
     required_indexes = required_indexes or []
     empty_rows_in_source = []
     empty_rows_in_target = []
@@ -547,6 +547,9 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if max_changed is not None:
+        report["max_changed"] = max_changed
+        report["changed_over_limit"] = max(0, len(report["changed"]) - max_changed)
     if min_rows:
         report["min_rows"] = min_rows
         report["row_shortfall"] = max(0, min_rows - report["target_count"])
@@ -598,6 +601,9 @@ def summary_line(report):
     line = (f"SUMMARY: {changed} changed, {missing} missing, "
             f"{unexpected} unexpected, {duplicated} duplicated, {empty} empty, "
             f"{problem_count(report)} problem keys")
+    over = report.get("changed_over_limit") or 0
+    if over:
+        line += f" ({over} changed rows over the {report['max_changed']} allowed)"
     short = report.get("row_shortfall") or 0
     if short:
         line += f" ({short} rows short of the {report['min_rows']} expected)"
@@ -740,6 +746,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--max-changed", type=int, default=None,
+                   help="the most changed rows a run may report before it is "
+                        "treated as a load that went wrong")
     p.add_argument("--min-rows", type=int, default=None,
                    help="the fewest rows the target must hold, for a load that "
                         "stopped halfway")
@@ -858,6 +867,7 @@ def main():
             ignore_empty_rows=args.ignore_empty_rows,
             require_cols=args.require_cols,
             min_rows=args.min_rows,
+            max_changed=args.max_changed,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
