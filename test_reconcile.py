@@ -756,3 +756,25 @@ class MinRowsFlagTests(unittest.TestCase):
         src = [(1, "a", 10.0)]
         report = compare(src, list(src))
         self.assertNotIn("row_shortfall", report)
+
+
+class MaxChangedFlagTests(unittest.TestCase):
+    def test_a_run_inside_the_ceiling_is_not_over(self):
+        src = [(1, "a", 10.0)]
+        tgt = [(1, "b", 10.0)]
+        report = compare(src, tgt, max_changed=5)
+        self.assertEqual(report["changed_over_limit"], 0)
+        self.assertNotIn("over the", summary_line(report))
+
+    def test_a_run_over_the_ceiling_is_reported(self):
+        src = [(1, "a", 10.0), (2, "b", 20.0), (3, "c", 30.0)]
+        tgt = [(1, "x", 10.0), (2, "y", 20.0), (3, "z", 30.0)]
+        report = compare(src, tgt, max_changed=1)
+        self.assertEqual(report["changed_over_limit"], 2)
+        self.assertIn("2 changed rows over the 1 allowed", summary_line(report))
+
+    def test_without_the_flag_nothing_is_checked(self):
+        src = [(1, "a", 10.0)]
+        tgt = [(1, "b", 10.0)]
+        report = compare(src, tgt)
+        self.assertNotIn("changed_over_limit", report)
