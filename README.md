@@ -37,6 +37,9 @@ with any database driver.
   moved without opening either database. The samples come out biggest change
   first, measured on the numbers, so a balance that moved by fifty thousand is
   read before one that moved by a cent and a text-only change comes last
+- a ceiling on the changed rows, when `--max-changed` is set: a load that
+  changed more than it should is reported as `changed_over_limit` and on the
+  summary line
 - a floor on the target row count, when `--min-rows` is set: a load that
   stopped halfway is reported as `row_shortfall` and on the summary line
 - columns that must be there, when `--require-cols` names them: a name that is
