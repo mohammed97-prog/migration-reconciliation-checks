@@ -778,3 +778,18 @@ class MaxChangedFlagTests(unittest.TestCase):
         tgt = [(1, "b", 10.0)]
         report = compare(src, tgt)
         self.assertNotIn("changed_over_limit", report)
+
+
+class MaxEmptyFlagTests(unittest.TestCase):
+    def test_a_run_inside_the_ceiling_is_not_over(self):
+        src = [(1, "a", 10.0)]
+        report = compare(src, list(src), max_empty=5)
+        self.assertEqual(report["empty_over_limit"], 0)
+        self.assertNotIn("empty values over", summary_line(report))
+
+    def test_columns_with_empty_values_over_the_ceiling_are_reported(self):
+        src = [(1, "", None), (2, "", None)]
+        report = compare(src, list(src), column_names=["name", "amount"],
+                         max_empty=1)
+        self.assertGreater(report["empty_over_limit"], 0)
+        self.assertIn("empty values over the 1 allowed", summary_line(report))
