@@ -452,7 +452,8 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             fk_index=None, source_parent_keys=None, target_parent_keys=None,
             sample_limit=10, unique_index=None, number_index=None,
             duplicate_rows=False, ignore_empty_rows=False,
-            require_cols=None, min_rows=None, max_changed=None):
+            require_cols=None, min_rows=None, max_changed=None,
+            max_empty=None):
     required_indexes = required_indexes or []
     empty_rows_in_source = []
     empty_rows_in_target = []
@@ -547,6 +548,16 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if max_empty is not None:
+        report["max_empty"] = max_empty
+        empties = 0
+        for key in ("empty_counts_in_source", "empty_counts_in_target"):
+            counts = report.get(key) or {}
+            empties += sum(counts.values())
+        if not empties:
+            empties = (len(report.get("empty_in_source", []))
+                       + len(report.get("empty_in_target", [])))
+        report["empty_over_limit"] = max(0, empties - max_empty)
     if max_changed is not None:
         report["max_changed"] = max_changed
         report["changed_over_limit"] = max(0, len(report["changed"]) - max_changed)
@@ -601,6 +612,10 @@ def summary_line(report):
     line = (f"SUMMARY: {changed} changed, {missing} missing, "
             f"{unexpected} unexpected, {duplicated} duplicated, {empty} empty, "
             f"{problem_count(report)} problem keys")
+    over_empty = report.get("empty_over_limit") or 0
+    if over_empty:
+        line += (f" ({over_empty} empty values over the "
+                 f"{report['max_empty']} allowed)")
     over = report.get("changed_over_limit") or 0
     if over:
         line += f" ({over} changed rows over the {report['max_changed']} allowed)"
@@ -746,6 +761,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--max-empty", type=int, default=None,
+                   help="the most empty cells a run may report before it is "
+                        "treated as a load that lost data")
     p.add_argument("--max-changed", type=int, default=None,
                    help="the most changed rows a run may report before it is "
                         "treated as a load that went wrong")
@@ -868,6 +886,7 @@ def main():
             require_cols=args.require_cols,
             min_rows=args.min_rows,
             max_changed=args.max_changed,
+            max_empty=args.max_empty,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
