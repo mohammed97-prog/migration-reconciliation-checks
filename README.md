@@ -37,6 +37,8 @@ with any database driver.
   moved without opening either database. The samples come out biggest change
   first, measured on the numbers, so a balance that moved by fifty thousand is
   read before one that moved by a cent and a text-only change comes last
+- a ceiling on the empty values, when `--max-empty` is set: a load that lost
+  data is reported as `empty_over_limit` and on the summary line
 - a ceiling on the changed rows, when `--max-changed` is set: a load that
   changed more than it should is reported as `changed_over_limit` and on the
   summary line
