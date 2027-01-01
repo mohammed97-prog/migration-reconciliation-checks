@@ -793,3 +793,20 @@ class MaxEmptyFlagTests(unittest.TestCase):
                          max_empty=1)
         self.assertGreater(report["empty_over_limit"], 0)
         self.assertIn("empty values over the 1 allowed", summary_line(report))
+
+
+class RequireNonEmptyFlagTests(unittest.TestCase):
+    def test_a_column_with_no_empties_is_clean(self):
+        src = [(1, "a", 10.0)]
+        report = compare(src, list(src), column_names=["name", "amount"],
+                         require_non_empty_cols="name")
+        self.assertEqual(report["empty_required_columns"], 0)
+        self.assertNotIn("must not be empty", summary_line(report))
+
+    def test_a_blanked_column_is_reported(self):
+        src = [(1, "", 10.0), (2, "", 20.0)]
+        report = compare(src, list(src), column_names=["name", "amount"],
+                         require_non_empty_cols="name")
+        self.assertEqual(report["empty_required_columns"], 4)
+        self.assertIn("empty values in columns that must not be empty",
+                      summary_line(report))
