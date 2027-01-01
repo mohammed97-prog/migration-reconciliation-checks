@@ -453,7 +453,7 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
             sample_limit=10, unique_index=None, number_index=None,
             duplicate_rows=False, ignore_empty_rows=False,
             require_cols=None, min_rows=None, max_changed=None,
-            max_empty=None):
+            max_empty=None, require_non_empty_cols=None):
     required_indexes = required_indexes or []
     empty_rows_in_source = []
     empty_rows_in_target = []
@@ -548,6 +548,14 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if require_non_empty_cols:
+        wanted = [n.strip() for n in require_non_empty_cols.split(",") if n.strip()]
+        empties = 0
+        for key in ("empty_counts_in_source", "empty_counts_in_target"):
+            counts = report.get(key) or {}
+            for name in wanted:
+                empties += counts.get(name, 0)
+        report["empty_required_columns"] = empties
     if max_empty is not None:
         report["max_empty"] = max_empty
         empties = 0
@@ -612,6 +620,9 @@ def summary_line(report):
     line = (f"SUMMARY: {changed} changed, {missing} missing, "
             f"{unexpected} unexpected, {duplicated} duplicated, {empty} empty, "
             f"{problem_count(report)} problem keys")
+    blanked = report.get("empty_required_columns") or 0
+    if blanked:
+        line += f" ({blanked} empty values in columns that must not be empty)"
     over_empty = report.get("empty_over_limit") or 0
     if over_empty:
         line += (f" ({over_empty} empty values over the "
@@ -761,6 +772,9 @@ def main():
     p.add_argument("--unique-col",
                    help="column that must hold one row per value, such as an "
                         "account number; repeated values are reported")
+    p.add_argument("--require-non-empty-cols", default=None,
+                   help="comma separated columns that must hold no empty value "
+                        "at all, for a column a load quietly blanked")
     p.add_argument("--max-empty", type=int, default=None,
                    help="the most empty cells a run may report before it is "
                         "treated as a load that lost data")
@@ -887,6 +901,7 @@ def main():
             min_rows=args.min_rows,
             max_changed=args.max_changed,
             max_empty=args.max_empty,
+            require_non_empty_cols=args.require_non_empty_cols,
         )
         if ignored_names:
             report["ignored_columns"] = ignored_names
