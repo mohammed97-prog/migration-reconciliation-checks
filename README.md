@@ -37,6 +37,8 @@ with any database driver.
   moved without opening either database. The samples come out biggest change
   first, measured on the numbers, so a balance that moved by fifty thousand is
   read before one that moved by a cent and a text-only change comes last
+- which compared columns carry the changes, under `changed_by_column`, when
+  column names are given, so a migration that moved one field is obvious
 - columns that must hold no empty value at all, when
   `--require-non-empty-cols` names them, for a column a load quietly blanked
 - a ceiling on the empty values, when `--max-empty` is set: a load that lost
