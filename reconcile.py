@@ -548,6 +548,19 @@ def compare(source_rows, target_rows, amount_index=None, tolerance=0.0,
         if target_parent_keys is not None:
             report["orphans_in_target"] = orphan_keys(
                 target_rows, fk_index, target_parent_keys)
+    if column_names:
+        by_column = {name: 0 for name in column_names}
+        for key in report.get("changed", []):
+            pair = (src.get(key), tgt.get(key))
+            if pair[0] is None or pair[1] is None:
+                continue
+            for i, name in enumerate(column_names):
+                if i < len(pair[0]) and i < len(pair[1]) \
+                        and pair[0][i] != pair[1][i]:
+                    by_column[name] += 1
+        report["changed_by_column"] = {
+            name: count for name, count in by_column.items() if count
+        }
     if require_non_empty_cols:
         wanted = [n.strip() for n in require_non_empty_cols.split(",") if n.strip()]
         empties = 0
