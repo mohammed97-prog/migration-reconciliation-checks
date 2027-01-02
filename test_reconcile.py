@@ -810,3 +810,16 @@ class RequireNonEmptyFlagTests(unittest.TestCase):
         self.assertEqual(report["empty_required_columns"], 4)
         self.assertIn("empty values in columns that must not be empty",
                       summary_line(report))
+
+
+class ChangedByColumnTests(unittest.TestCase):
+    def test_the_report_says_which_columns_carry_the_changes(self):
+        src = [(1, "a", 10.0), (2, "b", 20.0)]
+        tgt = [(1, "x", 10.0), (2, "b", 25.0)]
+        report = compare(src, tgt, column_names=["name", "amount"])
+        self.assertEqual(report["changed_by_column"], {"name": 1, "amount": 1})
+
+    def test_a_clean_run_reports_no_column(self):
+        src = [(1, "a", 10.0)]
+        report = compare(src, list(src), column_names=["name", "amount"])
+        self.assertEqual(report["changed_by_column"], {})
